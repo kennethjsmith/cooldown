@@ -27,6 +27,8 @@ final class AlertEngine: ObservableObject {
     @Published private(set) var cycleActive = false
 
     var onAlert: ((Alert) -> Void)?
+    /// Every cue reached, including ones whose sound is switched off (for history).
+    var onCue: ((Alert, Date) -> Void)?
     /// A previous session's cooling curve (seconds, °F), used for the countdown when it covers the range.
     var referenceCurve: [(t: Double, f: Double)] = []
 
@@ -186,7 +188,13 @@ final class AlertEngine: ObservableObject {
             reminderArmed = reminderF < dunkF && reminderF > Self.lowThresholdF
             reminderBelow = 0
         }
+        onCue?(a, at)
         if prefs.isEnabled(a) { onAlert?(a) }
+    }
+
+    /// Readings from the last `seconds`, for rate estimates.
+    func recent(_ seconds: TimeInterval, now: Date = Date()) -> [(date: Date, f: Double)] {
+        trace.filter { now.timeIntervalSince($0.date) <= seconds }
     }
 
     /// Time the reference session took to cool from `from` to `to`, if it covers both.

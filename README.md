@@ -20,11 +20,19 @@ little screen.
   output at once (say, headphones *and* speakers).
 - **Keeps the GO in step.** Its presets follow your targets, and its own beeps pause while the Mac is
   announcing, then come back on, so the two never play over each other and the GO beeps normally on its own.
+- **Detail view.** Click the widget and it opens into a big live graph: numbered axes, where each cue fired,
+  a dotted line for where the temperature is heading, your last full cooldown behind it for comparison, and
+  the numbers alongside (cooling rate, countdowns, peak, dab-to-dunk time against your average). Hover to read
+  any point, use ← → to look back through earlier dabs, and go full screen to read it from across the room.
 - **History** of every cooldown: the curve, the peak and the time from dab to dunk.
 - **All of it stays on your Mac.** No account, no analytics; the only network use is the optional meme pack.
 
 <p align="center">
   <img src="docs/images/widget-dabnow.png" width="320" alt="The widget at 550°F showing DAB NOW">
+</p>
+
+<p align="center">
+  <img src="docs/images/detail.png" width="760" alt="The detail view: a large cooldown graph with the dab cue marked, a projected path to the dunk temperature, the previous cooldown for comparison, and the current reading, cues and averages alongside">
 </p>
 
 ## Requirements
@@ -43,7 +51,7 @@ Prefer the terminal? `scripts/build.sh --install` does the same.
 The app is built on your own Mac and signed ad hoc, not notarized. If someone gives you a copy they built,
 right-click it and choose **Open** the first time.
 
-**No GO handy?** Try the demo, which plays a recorded cooldown with its own separate settings:
+**No GO handy?** Try the demo, which plays a recorded cooldown with its own separate settings and history:
 
     ~/Applications/Cooldown.app/Contents/MacOS/Cooldown --demo
 
@@ -65,6 +73,9 @@ pairing mode again. The GO switches itself off after five minutes without a butt
 | Reminder | It's still in front of the GO at the reminder temperature (230 °F) |
 | Taken off in time | You took the quartz away after the dunk cue: the reading jumps straight to LOW |
 | Left too long | It cooled in place all the way to the GO's floor of about 203 °F, where it shows LOW |
+
+The widget responds to a click (open or fold away the detail view), a drag (move it, unless locked) and a
+right-click (options). The detail view also opens from the menu-bar dropdown; Esc or ⌘W closes it.
 
 Readings are smoothed over three samples, and each cue needs two readings in a row, so a stray reading
 doesn't set one off. The countdown learns from your last smooth cooldown, falling back to a cooling model

@@ -9,6 +9,10 @@ final class ViewState: ObservableObject {
     @Published var memePackStatus: String?
     @Published var historySelection: DabSession?
     @Published var pulse = false
+    /// Detail window: which saved session is shown (nil = the live one, or the latest if none is live).
+    @Published var detailIndex: Int?
+    /// Detail window: seconds into the session under the pointer.
+    @Published var detailHoverT: Double?
 }
 
 /// Wires the device, the alert engine, history and prefs together.
@@ -18,7 +22,8 @@ final class AppModel: ObservableObject {
     var ui = ViewState()
     let device = DeviceManager()
     let engine: AlertEngine
-    let history = History()
+    /// Demo mode keeps its own history in memory and never sees the real one.
+    let history = History(loadFromDisk: !DeviceManager.demoRequested)
 
     /// Set when an alert fires; the widget and menu flash until this time.
     @Published private(set) var flash: (alert: AlertEngine.Alert, until: Date)?
@@ -43,14 +48,19 @@ final class AppModel: ObservableObject {
         device.onSample = { [weak self] date, c in
             guard let self else { return }
             self.engine.ingest(date, celsius: c)
-            if !self.device.isDemo { self.history.ingest(date, f: self.engine.tempF, prefs: self.prefs) }
+            self.history.ingest(date, f: self.engine.tempF, prefs: self.prefs)
         }
+        device.onDemoRestart = { [weak self] in self?.history.finish() }
         device.onLinkLost = { [weak self] in
             guard let self else { return }
             self.engine.linkLost()
             self.history.ingest(Date(), f: nil, prefs: self.prefs)
         }
         engine.onAlert = { [weak self] alert in self?.alert(alert) }
+        engine.onCue = { [weak self] alert, date in
+            guard let self else { return }
+            self.history.mark(alert, at: date, f: self.engine.tempF)
+        }
         // Runs after the command that produced these settings has finished (so the link isn't busy).
         device.onSettings = { [weak self] _ in DispatchQueue.main.async { self?.reconcileDevice() } }
 
@@ -69,6 +79,7 @@ final class AppModel: ObservableObject {
         // A dab starting or finishing changes whether the GO should beep.
         engine.$cycleActive.removeDuplicates().dropFirst().sink { [weak self] active in
             Log.write("dab \(active ? "started" : "over")")
+            if active { self?.ui.detailIndex = nil }  // a new dab: the detail window goes live
             DispatchQueue.main.async { self?.reconcileDevice() }
         }.store(in: &bag)
         // Targets edited -> reset the alert cycle and (debounced) push them to the GO.
@@ -98,32 +109,38 @@ final class AppModel: ObservableObject {
             // `--demo [seconds]`: play the bundled recording, optionally starting that far in.
             let args = CommandLine.arguments
             let skip = args.firstIndex(of: "--demo").flatMap { i in args.indices.contains(i + 1) ? Double(args[i + 1]) : nil } ?? 0
+            if let previous = History.demoPrevious(csv: csv, prefs: prefs) { history.seed(previous) }
             DispatchQueue.main.async { self.device.startDemo(csv: csv, skip: skip) }
         }
     }
 
+    /// The session the countdown learns from (see `isSmoothCooldown`).
+    @Published private(set) var referenceSession: DabSession?
+
     /// The most recent session that cooled all the way to the dunk target drives the countdown.
     private func updateReferenceCurve() {
-        let dunk = Double(prefs.dunkTargetF)
-        // The latest session that cooled smoothly from above the dab temp to the dunk temp. Sessions where
-        // the GO was pointed away part-way (sudden drops) would make the countdown far too short.
-        let s = history.sessions.first { s in
-            guard let peakIndex = s.samples.indices.max(by: { s.samples[$0].f < s.samples[$1].f }),
-                  s.samples[peakIndex].f >= Double(prefs.dabTargetF),
-                  let end = s.samples[peakIndex...].firstIndex(where: { $0.f <= dunk }) else { return false }
-            let cooling = s.samples[peakIndex...end]
-            let smooth = zip(cooling, cooling.dropFirst()).allSatisfy { a, b in
-                (a.f - b.f) <= max(15, 8 * (b.t - a.t))  // real cooling stays under ~6 °F/s
-            }
-            let dabAt = cooling.first { $0.f <= Double(prefs.dabTargetF) }?.t ?? cooling.first!.t
-            return smooth && s.samples[end].t - dabAt >= 60
-        }
+        let s = history.sessions.first { isSmoothCooldown($0) }
+        referenceSession = s
         engine.referenceCurve = s?.samples.map { ($0.t, $0.f) } ?? []
+    }
+
+    /// Cooled smoothly in front of the GO from above the dab temp to the dunk temp. Sessions where the GO
+    /// was pointed away part-way (sudden drops) would make the countdown far too short.
+    func isSmoothCooldown(_ s: DabSession) -> Bool {
+        let dunk = Double(prefs.dunkTargetF)
+        guard let peakIndex = s.samples.indices.max(by: { s.samples[$0].f < s.samples[$1].f }),
+              s.samples[peakIndex].f >= Double(prefs.dabTargetF),
+              let end = s.samples[peakIndex...].firstIndex(where: { $0.f <= dunk }) else { return false }
+        let cooling = s.samples[peakIndex...end]
+        let smooth = zip(cooling, cooling.dropFirst()).allSatisfy { a, b in
+            (a.f - b.f) <= max(25, 8 * (b.t - a.t))  // real cooling stays under ~6 °F/s (one-off ~20° sensor steps happen)
+        }
+        let dabAt = cooling.first { $0.f <= Double(prefs.dabTargetF) }?.t ?? cooling.first!.t
+        return smooth && s.samples[end].t - dabAt >= 60
     }
 
     func alert(_ a: AlertEngine.Alert) {
         guard !device.demoPreloading else { return }
-        history.mark(a, at: Date())
         let played = Chime.shared.play(a, prefs: prefs)
         Log.write("ALERT \(a.rawValue) at \(engine.tempF.map { "\(Int($0.rounded()))°F" } ?? "LOW"): \(played)")
         guard a == .ready || a == .dunk || a == .reminder else { return }  // reactions don't flash the widget

@@ -10,6 +10,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private let popover = NSPopover()
     private(set) var widget: WidgetPanel?
+    /// The big graph, grown out of the widget (or the menu-bar item when the widget is hidden).
+    private(set) lazy var detail = DetailWindowController(model: model) { [weak self] in
+        guard let self else { return nil }
+        if let w = self.widget, w.isVisible { return w.frame }
+        return self.statusItem.button?.window?.frame
+    }
     private var settingsWindow: NSWindow?
     private var bag = Set<AnyCancellable>()
 
@@ -35,9 +41,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateStatusItem()
         let prefs = model.prefs
         if prefs.widgetVisible {
-            if widget == nil { widget = WidgetPanel(model: model) }
+            if widget == nil {
+                widget = WidgetPanel(model: model)
+                widget?.onClick = { [weak self] in self?.detail.toggle() }
+            }
             widget?.applyLevel(floats: prefs.widgetFloats)
-            widget?.fitToContent()
             widget?.locked = prefs.widgetLocked
             if widget?.isVisible == false { widget?.orderFrontRegardless() }
         } else if widget?.isVisible == true {
@@ -92,9 +100,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let f = statusItem.button?.window?.frame, let screen = NSScreen.screens.first {
                 Log.write(String(format: "status item at %.0f,%.0f,%.0f,%.0f", f.minX, screen.frame.maxY - f.maxY, f.width, f.height))
             }
+        case "large":  // `ui large on|off`
+            model.prefs.widgetLarge = args.dropFirst().first != "off"
+        case "detail":  // `ui detail [close|toggle|live|<n>]`; n = saved session (0 = latest)
+            switch args.dropFirst().first {
+            case "close": detail.close()
+            case "toggle": detail.toggle()
+            case "live": model.ui.detailIndex = nil; detail.show()
+            case let n?: model.ui.detailIndex = Int(n); detail.show()
+            case nil: detail.show()
+            }
+        case "detail-frame":  // `ui detail-frame x y w h` (screen points, bottom-left origin), for screenshots
+            let v = args.dropFirst().compactMap { Double($0) }
+            if v.count == 4 { detail.setFrame(NSRect(x: v[0], y: v[1], width: v[2], height: v[3])) }
+        case "hover":  // `ui hover <seconds>` / `ui hover off`: the detail chart's pointer
+            detail.hover.t = args.dropFirst().first.flatMap(Double.init)
+        case "widget-click":  // a synthetic click on the widget (tests the click/drag handling)
+            guard let w = widget else { break }
+            let p = NSPoint(x: w.frame.width / 2, y: w.frame.height / 2)
+            if let up = NSEvent.mouseEvent(with: .leftMouseUp, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                           windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0),
+               let down = NSEvent.mouseEvent(with: .leftMouseDown, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                NSApp.postEvent(up, atStart: false)
+                w.sendEvent(down)
+            }
         case "close":
             popover.performClose(nil)
             settingsWindow?.close()
+            detail.close()
         default:
             Log.write("  unknown ui command")
         }

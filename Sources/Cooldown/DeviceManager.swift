@@ -54,6 +54,8 @@ final class DeviceManager: NSObject, ObservableObject {
     /// True while the demo fast-forwards to its start point (alerts are skipped meanwhile).
     private(set) var demoPreloading = false
     private var demoTimer: Timer?
+    /// The demo recording is starting over (a new session begins).
+    var onDemoRestart: (() -> Void)?
 
     override init() {
         super.init()
@@ -105,6 +107,7 @@ final class DeviceManager: NSObject, ObservableObject {
             if elapsed > end + 8 {  // loop after a short pause
                 index = 0
                 started = now
+                self.onDemoRestart?()
             }
         }
     }

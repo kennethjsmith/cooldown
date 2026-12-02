@@ -45,7 +45,7 @@ enum Replay {
                     print(String(format: "  --- dab %@ at %.1fs (GO beeps %@)", wasActive ? "started" : "over",
                                  date.timeIntervalSince(start ?? date), wasActive ? "off" : "back on"))
                 }
-                if engine.lastAlert?.at != before, let a = engine.lastAlert { history.mark(a.alert, at: a.at) }
+                if engine.lastAlert?.at != before, let a = engine.lastAlert { history.mark(a.alert, at: a.at, f: engine.tempF) }
                 history.ingest(date, f: engine.tempF, prefs: prefs)
                 let elapsed = date.timeIntervalSince(start!)
                 if lastPrint == nil || date.timeIntervalSince(lastPrint!) >= 10 || engine.lastAlert?.at == date {

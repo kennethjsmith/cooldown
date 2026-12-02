@@ -37,6 +37,12 @@ struct MenuView: View {
             Toggle("Chime when it's time to dunk", isOn: $model.prefs.dunkAlert)
             Toggle("Show desktop widget", isOn: $model.prefs.widgetVisible)
 
+            Button {
+                AppDelegate.shared?.detail.show()
+            } label: {
+                Label("Detail View", systemImage: "chart.xyaxis.line")
+            }
+
             HStack {
                 Button("Test Chimes") {
                     model.test(.ready)

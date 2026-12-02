@@ -14,7 +14,10 @@ final class WidgetPanel: NSPanel {
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
-        let host = NSHostingView(rootView: WidgetView().environmentObject(model))
+        // The panel follows the widget's size whenever SwiftUI re-lays it out (e.g. "Large"). Resizing
+        // when the setting changes is too early: the view hasn't re-rendered yet, so it kept the old size.
+        let host = FittingHostingView(rootView: WidgetView().environmentObject(model))
+        host.onIdealSizeChange = { [weak self] in self?.fitToContent() }
         host.sizingOptions = [.intrinsicContentSize]
         contentView = host
         setFrameAutosaveName("CooldownWidget")
@@ -35,6 +38,7 @@ final class WidgetPanel: NSPanel {
         guard let size = contentView?.fittingSize, size.width > 0, size.height > 0,
               abs(size.width - frame.width) > 0.5 || abs(size.height - frame.height) > 0.5 else { return }
         setFrame(NSRect(x: frame.minX, y: frame.maxY - size.height, width: size.width, height: size.height), display: true)
+        keepOnScreen()
     }
 
     override var canBecomeKey: Bool { true }
@@ -44,14 +48,37 @@ final class WidgetPanel: NSPanel {
         didSet { isMovable = !locked }
     }
 
+    /// A click (not a drag) on the widget.
+    var onClick: (() -> Void)?
+
     override func sendEvent(_ event: NSEvent) {
-        // A plain left-drag anywhere on the widget moves it, unless locked. Control-click is a right-click.
-        if event.type == .leftMouseDown, !locked, !event.modifierFlags.contains(.control) {
-            performDrag(with: event)
-            keepOnScreen()
+        // Left button: a drag anywhere moves the widget (unless locked), a click opens the detail window.
+        // Control-click is a right-click.
+        if event.type == .leftMouseDown, !event.modifierFlags.contains(.control) {
+            trackClickOrDrag()
             return
         }
         super.sendEvent(event)
+    }
+
+    private func trackClickOrDrag() {
+        let start = NSEvent.mouseLocation
+        let origin = frame.origin
+        var moved = false
+        while let e = nextEvent(matching: [.leftMouseDragged, .leftMouseUp], until: .distantFuture, inMode: .eventTracking, dequeue: true),
+              e.type != .leftMouseUp {
+            let p = NSEvent.mouseLocation
+            let dx = p.x - start.x, dy = p.y - start.y
+            if !moved, hypot(dx, dy) < 4 { continue }  // a little wobble is still a click
+            moved = true
+            guard !locked else { continue }
+            var o = NSPoint(x: origin.x + dx, y: origin.y + dy)
+            if let top = NSScreen.screens.first(where: { $0.frame.contains(p) })?.visibleFrame.maxY {
+                o.y = min(o.y, top - frame.height)  // not under the menu bar
+            }
+            setFrameOrigin(o)
+        }
+        if moved { keepOnScreen() } else { onClick?() }
     }
 
     func applyLevel(floats: Bool) {
@@ -81,6 +108,7 @@ final class WidgetPanel: NSPanel {
 
 struct WidgetView: View {
     @EnvironmentObject var model: AppModel
+    @StateObject private var hovering = WidgetHover()
     /// `--still`: no digit animation (for screenshots).
     static let still = CommandLine.arguments.contains("--still")
 
@@ -130,6 +158,15 @@ struct WidgetView: View {
                 .lineLimit(1)
             Sparkline(trace: model.engine.trace, dab: Double(model.prefs.dabTargetF), dunk: Double(model.prefs.dunkTargetF))
                 .frame(height: large ? 44 : 30)
+                .overlay(alignment: .topTrailing) {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.system(size: large ? 10 : 8.5, weight: .semibold))
+                        .padding(large ? 4 : 3)
+                        .background(Circle().fill(Color.white.opacity(0.14)))
+                        .foregroundStyle(.secondary)
+                        .opacity(hovering.on ? 1 : 0)
+                        .animation(.easeOut(duration: 0.15), value: hovering.on)
+                }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
@@ -154,7 +191,11 @@ struct WidgetView: View {
             guard new != nil else { model.ui.pulse = false; return }
             withAnimation(.easeInOut(duration: 0.45).repeatCount(14, autoreverses: true)) { model.ui.pulse.toggle() }
         }
+        .onHover { hovering.on = $0 }
+        .help("Click for the detail view. Drag to move.")
         .contextMenu {
+            Button("Open Detail View") { AppDelegate.shared?.detail.show() }
+            Divider()
             Toggle("Float Above Windows", isOn: $model.prefs.widgetFloats)
             Toggle("Large", isOn: $model.prefs.widgetLarge)
             Toggle("Lock Position", isOn: $model.prefs.widgetLocked)
@@ -194,6 +235,20 @@ struct WidgetView: View {
         let dab = model.prefs.format(f: Double(model.prefs.dabTargetF)), dunk = model.prefs.format(f: Double(model.prefs.dunkTargetF))
         return "dab \(dab) · dunk \(dunk)"
     }
+}
+
+/// A hosting view that says when its SwiftUI content wants a different size.
+final class FittingHostingView<Content: View>: NSHostingView<Content> {
+    var onIdealSizeChange: (() -> Void)?
+
+    override func invalidateIntrinsicContentSize() {
+        super.invalidateIntrinsicContentSize()
+        DispatchQueue.main.async { [weak self] in self?.onIdealSizeChange?() }
+    }
+}
+
+final class WidgetHover: ObservableObject {
+    @Published var on = false
 }
 
 func formatETA(_ s: TimeInterval) -> String {

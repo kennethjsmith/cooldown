@@ -5,7 +5,7 @@ readout, a desktop widget, and sound cues while your quartz cools, so you don't 
 little screen.
 
 <p align="center">
-  <img src="docs/images/widget-cooling.png" width="360" alt="The desktop widget: 621°F, cooling, dab temperature in about 26 seconds">
+  <img src="docs/images/widget-cooling.png" width="286" alt="The desktop widget: 621°F, hot, dab temperature in about 21 seconds">
   <img src="docs/images/menu.png" width="330" alt="The menu-bar dropdown with the temperature, countdown and targets">
 </p>
 
@@ -28,7 +28,7 @@ little screen.
 - **All of it stays on your Mac.** No account, no analytics; the only network use is the optional meme pack.
 
 <p align="center">
-  <img src="docs/images/widget-dabnow.png" width="320" alt="The widget at 550°F showing DAB NOW">
+  <img src="docs/images/widget-dabnow.png" width="286" alt="The widget at 549°F showing DAB NOW">
 </p>
 
 <p align="center">

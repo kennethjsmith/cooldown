@@ -63,6 +63,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else if let t {
             symbol = model.flash != nil ? "bell.fill" : "flame.fill"
             title = " " + model.prefs.format(f: t)
+        } else if let lost = model.engine.lostSight {
+            symbol = "questionmark.circle"
+            title = " ~" + model.prefs.format(f: lost.estimate(at: Date()))
         } else {
             symbol = "thermometer.medium"
             title = " LOW"

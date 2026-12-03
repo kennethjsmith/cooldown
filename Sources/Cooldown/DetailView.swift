@@ -170,7 +170,7 @@ struct DetailChart: View {
         var currentColor: Color?
         for p in samples {
             let c = color(p.f)
-            if let last = current.last, p.t - last.t > 5 {  // a gap: break the line
+            if let last = current.last, p.t - last.t > DabSession.gapSeconds {  // a gap: break the line
                 out.append((out.count, currentColor ?? c, current))
                 current = []
             } else if let cc = currentColor, cc != c, !current.isEmpty {
@@ -188,7 +188,7 @@ struct DetailChart: View {
     private var xMax: Double {
         var m = max(60, d.session.samples.last?.t ?? 0)
         if let p = d.projection.last { m = max(m, p.t) }
-        if let n = d.nowT, d.nowF != nil { m = max(m, n) }
+        if let n = d.nowT, d.nowF != nil || d.lostF != nil { m = max(m, n) }
         return m + 6
     }
 
@@ -217,6 +217,7 @@ struct DetailChart: View {
         Chart {
             targetMarks
             ghostMarks
+            gapMarks
             liveMarks
             projectionMarks
             cueMarks
@@ -325,6 +326,22 @@ struct DetailChart: View {
         }
     }
 
+    /// Stretches with no readings (the quartz out of the GO's view), bridged with a dotted line.
+    private var gaps: [(id: Int, a: Sample, b: Sample)] {
+        let s = d.session.samples
+        return zip(s, s.dropFirst()).filter { $1.t - $0.t > DabSession.gapSeconds }.enumerated().map { ($0, $1.0, $1.1) }
+    }
+
+    @ChartContentBuilder private var gapMarks: some ChartContent {
+        ForEach(gaps, id: \.id) { g in
+            ForEach([g.a, g.b], id: \.t) { p in
+                LineMark(x: .value("t", p.t), y: .value("°", y(p.f)), series: .value("line", "gap\(g.id)"))
+                    .foregroundStyle(Color.white.opacity(0.55))
+                    .lineStyle(StrokeStyle(lineWidth: 2 * scale, lineCap: .round, dash: [5 * scale, 5 * scale]))
+            }
+        }
+    }
+
     @ChartContentBuilder private var projectionMarks: some ChartContent {
         ForEach(Array(d.projection.enumerated()), id: \.offset) { _, p in
             LineMark(x: .value("t", p.t), y: .value("°", y(p.f)), series: .value("line", "projection"))
@@ -365,6 +382,20 @@ struct DetailChart: View {
                         .overlay(Circle().strokeBorder(Color.white, lineWidth: 2))
                         .frame(width: 14 * scale, height: 14 * scale)
                         .shadow(color: color(f), radius: 8)
+                }
+        } else if let t = d.nowT, let f = d.lostF {
+            // Out of view: an open marker riding the expected curve.
+            RuleMark(x: .value("t", t))
+                .foregroundStyle(Color.white.opacity(0.18))
+                .lineStyle(StrokeStyle(lineWidth: 1))
+            PointMark(x: .value("t", t), y: .value("°", y(f)))
+                .symbol {
+                    Text("?")
+                        .font(.system(size: 11 * scale, weight: .heavy, design: .rounded))
+                        .foregroundStyle(Color.white.opacity(0.85))
+                        .frame(width: 17 * scale, height: 17 * scale)
+                        .background(Circle().fill(Color(white: 0.16)))
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [3, 2])))
                 }
         }
     }
@@ -435,6 +466,7 @@ struct CueStyle {
         case .reminder: (label, color, below) = ("Reminder", AppModel.Zone.dunk.color, true)
         case .takenOff: (label, color, below) = ("Taken off", Color(red: 0.55, green: 0.95, blue: 0.6), true)
         case .cooledToLow: (label, color, below) = ("LOW", Color.orange, true)
+        case .movedAway: (label, color, below) = ("?", Color(white: 0.8), false)
         case nil: (label, color, below) = (raw, Color.gray, false)
         }
     }
@@ -467,7 +499,7 @@ struct DetailSidebar: View {
         let zone = model.zone(forF: f)
         return VStack(alignment: .leading, spacing: 6 * s) {
             HStack(alignment: .firstTextBaseline, spacing: 3 * s) {
-                Text(f.map { "\(Int((model.prefs.showCelsius ? Temp.c(fromF: $0) : $0).rounded()))°" } ?? (model.device.isConnected ? "LOW" : "—"))
+                Text((f ?? d.lostF).map { "\(f == nil ? "~" : "")\(Int(display($0).rounded()))°" } ?? (model.device.isConnected ? "LOW" : "—"))
                     .font(.system(size: 76 * s, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(f == nil ? Color.secondary : zone.color)
@@ -484,6 +516,14 @@ struct DetailSidebar: View {
                         .padding(.horizontal, 7 * s).padding(.vertical, 3 * s)
                         .background(Capsule().fill(zone.color.opacity(0.22)))
                         .foregroundStyle(zone.color)
+                }
+                if f == nil, d.lostF != nil {
+                    Text("OUT OF VIEW?")
+                        .font(.system(size: 12 * s, weight: .bold))
+                        .padding(.horizontal, 7 * s).padding(.vertical, 3 * s)
+                        .background(Capsule().fill(Color.white.opacity(0.14)))
+                        .foregroundStyle(.secondary)
+                    Text("estimating").font(.system(size: 14 * s)).foregroundStyle(.secondary)
                 }
                 if let r = d.rate, f != nil {
                     Text(rateText(r)).font(.system(size: 14 * s)).foregroundStyle(.secondary).monospacedDigit()

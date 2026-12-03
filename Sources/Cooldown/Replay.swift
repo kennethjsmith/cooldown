@@ -10,6 +10,7 @@ enum Replay {
             print("usage: Cooldown --replay <session.csv> [--save]")
             return 2
         }
+        if path.hasSuffix(".json") { return runSession(path) }
         let prefs = Prefs.shared
         let engine = AlertEngine(prefs: prefs)
         let history = History()
@@ -61,6 +62,42 @@ enum Replay {
             history.finish()
             print(history.sessions.first.map { "saved session starting \($0.start), ready \($0.readyAt?.description ?? "-"), dunk \($0.dunkAt?.description ?? "-")" } ?? "nothing saved")
         }
+        return 0
+    }
+}
+
+extension Replay {
+    /// A saved session (.json) fed back through the engine, ending with the GO going LOW. Readings the
+    /// engine sets aside as "out of view" are marked `?`.
+    static func runSession(_ path: String) -> Int32 {
+        let dec = JSONDecoder()
+        dec.dateDecodingStrategy = .iso8601
+        guard let data = FileManager.default.contents(atPath: path), let s = try? dec.decode(DabSession.self, from: data) else {
+            print("can't read session \(path)")
+            return 2
+        }
+        let prefs = Prefs.shared
+        let engine = AlertEngine(prefs: prefs)
+        var now = 0.0
+        engine.onCue = { a, _ in
+            print(String(format: "  >>> %@ at %.1fs%@", a.rawValue.uppercased(), now, prefs.isEnabled(a) ? "" : " (sound off)"))
+        }
+        print("dab target \(prefs.dabTargetF)°F, dunk target \(prefs.dunkTargetF)°F, reminder \(prefs.reminderTargetF)°F")
+        var wasLost = false
+        func feed(_ t: Double, _ f: Double?) {
+            now = t
+            engine.ingest(s.start.addingTimeInterval(t), celsius: f.map { Int(Temp.c(fromF: $0).rounded()) })
+            let lost = engine.lostSight
+            if (lost != nil) != wasLost {
+                wasLost = lost != nil
+                print(String(format: "  --- %@ at %.1fs%@", wasLost ? "out of view" : "back in view", t,
+                             lost.map { String(format: " (last trusted %.0f°F)", $0.fromF) } ?? f.map { String(format: " (%.0f°F)", $0) } ?? ""))
+            }
+            if let lost, let f { print(String(format: "%6.1fs ? read %.0f°F, estimating %.0f°F", t, f, lost.estimate(at: s.start.addingTimeInterval(t)))) }
+        }
+        // Short pauses are the GO not sending (it does that at its preset temps); sessions don't record LOW.
+        for p in s.samples { feed(p.t, p.f) }
+        for i in 1...6 { feed((s.samples.last?.t ?? 0) + Double(i) * 0.5, nil) }
         return 0
     }
 }

@@ -73,6 +73,7 @@ pairing mode again. The GO switches itself off after five minutes without a butt
 | Reminder | It's still in front of the GO at the reminder temperature (230 °F) |
 | Taken off in time | You took the quartz away after the dunk cue: the reading jumps straight to LOW |
 | Left too long | It cooled in place all the way to the GO's floor of about 203 °F, where it shows LOW |
+| Moved out of view | Before the dunk cue, the reading fell faster than quartz can cool (or went to LOW while still hot): the GO lost sight of it. The other cues wait, the graph carries on as a dotted estimate with a `?`, and everything picks back up when the quartz is in view again |
 
 The widget responds to a click (open or fold away the detail view), a drag (move it, unless locked) and a
 right-click (options). The detail view also opens from the menu-bar dropdown; Esc or ⌘W closes it.

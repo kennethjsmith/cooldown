@@ -72,6 +72,7 @@ enum MemePack {
             case .reminder: prefs.reminderSound = id
             case .takenOff: prefs.takenOffSound = id
             case .cooledToLow: prefs.lowSound = id
+            case .movedAway: prefs.movedAwaySound = id
             }
         }
     }

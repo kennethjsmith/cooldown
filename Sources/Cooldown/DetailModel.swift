@@ -10,6 +10,8 @@ struct DetailModel {
     let nowT: Double?
     /// The current reading (live and the GO showing a number).
     let nowF: Double?
+    /// The estimate while the quartz is out of the GO's view (live only; `nowF` is nil then).
+    let lostF: Double?
     /// Where the temperature is heading, from now (empty when there's nothing to project).
     let projection: [Sample]
     /// A previous full cooldown to compare against, aligned at its start.
@@ -47,7 +49,16 @@ struct DetailModel {
             let recent = session.samples.filter { $0.t >= (session.samples.last?.t ?? 0) - 6 }
             rate = Self.slope(recent)
             let ended = cues.contains { $0.alert == AlertEngine.Alert.takenOff.rawValue || $0.alert == AlertEngine.Alert.cooledToLow.rawValue }
-            if let f = nowF, !ended {
+            let lost = ended ? nil : model.engine.lostSight
+            lostF = lost?.estimate(at: now)
+            if let lost {
+                // Out of view: the expected cooling, dotted on from the last reading that could be trusted.
+                let t0 = lost.since.timeIntervalSince(session.start)
+                let curve = lost.curve.map { Sample(t: t0 + $0.t, f: $0.f) }
+                let floor = max(AlertEngine.lowThresholdF, min(dunkF, reminderF ?? dunkF) - 15)
+                let end = curve.firstIndex { $0.f <= floor && $0.t >= t } ?? curve.count - 1
+                projection = Array(curve.prefix(end + 1))
+            } else if let f = nowF, !ended {
                 let floor = max(AlertEngine.lowThresholdF, min(dunkF, reminderF ?? dunkF) - 15)
                 projection = Self.project(from: Sample(t: t, f: f), reference: model.engine.referenceCurve.map { Sample(t: $0.t, f: $0.f) },
                                           recent: session.samples.filter { $0.t >= t - 8 }, floorF: floor)
@@ -57,6 +68,7 @@ struct DetailModel {
         } else {
             nowT = nil
             nowF = nil
+            lostF = nil
             rate = nil
             projection = []
         }
@@ -112,7 +124,7 @@ struct DetailModel {
 
     /// Seconds from now until the projection reaches `f` (nil if it doesn't, or it's already there).
     func eta(to f: Double) -> Double? {
-        guard let now = nowT, let current = nowF, current > f,
+        guard let now = nowT, let current = nowF ?? lostF, current > f,
               let hit = projection.first(where: { $0.f <= f }) else { return nil }
         return max(0, hit.t - now)
     }

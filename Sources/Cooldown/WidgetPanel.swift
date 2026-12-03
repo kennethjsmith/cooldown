@@ -137,6 +137,8 @@ struct WidgetView: View {
                          flash.alert == .ready ? AppModel.Zone.ready.color : AppModel.Zone.dunk.color)
                 } else if t != nil {
                     chip(zone.label.uppercased(), zone.color)
+                } else if model.engine.lostSight != nil {
+                    chip("OUT OF VIEW?", .secondary)
                 }
             }
             HStack(alignment: .firstTextBaseline, spacing: 2) {
@@ -214,7 +216,10 @@ struct WidgetView: View {
     }
 
     private func bigText(_ t: Double?) -> String {
-        guard let t else { return model.device.isConnected ? "LOW" : "—" }
+        guard let t else {
+            if let lost = model.engine.lostSight { return "~" + model.prefs.format(f: lost.estimate(at: Date())) }
+            return model.device.isConnected ? "LOW" : "—"
+        }
         let v = model.prefs.showCelsius ? Temp.c(fromF: t) : t
         return "\(Int(v.rounded()))°"
     }
@@ -227,7 +232,7 @@ struct WidgetView: View {
         case .connecting: return "Connecting…"
         default: return "Click the GO's left button 5×"
         }
-        guard t != nil else { return "Aim at the quartz" }
+        guard t != nil else { return model.engine.lostSight != nil ? "Estimating — aim back at the quartz" : "Aim at the quartz" }
         if let eta = model.engine.eta, eta >= 1, let target = model.engine.etaTargetF {
             let what = target == Double(model.prefs.dabTargetF) ? "dab" : (target == Double(model.prefs.dunkTargetF) ? "dunk" : "reminder")
             return "\(what) at \(model.prefs.format(f: target)) in ~\(formatETA(eta))"

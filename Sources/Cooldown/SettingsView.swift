@@ -77,6 +77,8 @@ struct AlertsTab: View {
                          enabled: $model.prefs.takenOffAlert, sound: $model.prefs.takenOffSound)
                 SoundRow(title: "Left too long", detail: "cooled all the way to LOW (about 203°F) in front of the GO",
                          enabled: $model.prefs.lowAlert, sound: $model.prefs.lowSound)
+                SoundRow(title: "Moved out of view", detail: "aimed away mid-cooldown; the other alerts wait until it's back",
+                         enabled: $model.prefs.movedAwayAlert, sound: $model.prefs.movedAwaySound)
                 HStack {
                     Text("Volume")
                     Slider(value: $model.prefs.volume, in: 0.1...1)

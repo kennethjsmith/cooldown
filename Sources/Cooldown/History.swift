@@ -40,6 +40,9 @@ struct DabSession: Codable, Identifiable, Hashable {
         return [cue(.ready, readyAt), cue(.dunk, dunkAt)].compactMap { $0 }
     }
 
+    /// Readings further apart than this mean the GO wasn't seeing the quartz in between.
+    static let gapSeconds = 2.5
+
     /// The hottest reading and when it was (seconds after `start`).
     var peak: Sample? { samples.max { $0.f < $1.f } }
 

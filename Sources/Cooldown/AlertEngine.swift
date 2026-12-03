@@ -4,11 +4,33 @@ import Foundation
 /// "ready" when the quartz cools down through the dab target, "dunk" when it reaches the dunk target,
 /// a "reminder" lower down, and then how the dunk window ended: the quartz was taken off (the reading
 /// jumps straight to LOW) or it was left to cool in front of the GO until LOW.
+///
+/// A reading that falls faster than quartz can cool (or LOW while it's still hot) means the quartz was
+/// moved out of the GO's view, not that it cooled: those readings are set aside, the temperature is
+/// estimated until it's back, and no cooling alert fires on them ("moved-away" plays instead).
 final class AlertEngine: ObservableObject {
     enum Alert: String {
         case ready, dunk, reminder
         case takenOff = "taken-off"
         case cooledToLow = "left-to-LOW"
+        case movedAway = "moved-away"
+    }
+
+    /// The quartz is out of the GO's view mid-cooldown; where it probably is meanwhile.
+    struct LostSight {
+        /// The last reading that could be trusted.
+        let since: Date
+        let fromF: Double
+        /// Expected cooling from there: seconds after `since`, °F.
+        let curve: [(t: Double, f: Double)]
+
+        func estimate(at date: Date) -> Double {
+            let t = date.timeIntervalSince(since)
+            guard let i = curve.firstIndex(where: { $0.t >= t }) else { return curve.last?.f ?? fromF }
+            if i == 0 { return curve[0].f }
+            let a = curve[i - 1], b = curve[i]
+            return a.f + (b.f - a.f) * (t - a.t) / max(0.001, b.t - a.t)
+        }
     }
 
     /// The GO's lowest reading is 95 °C (203 °F); anything cooler is reported as LOW (no reading).
@@ -25,6 +47,8 @@ final class AlertEngine: ObservableObject {
     @Published private(set) var peakF: Double?
     /// A dab is in progress: heated quartz seen and not yet taken off / cooled to LOW / abandoned.
     @Published private(set) var cycleActive = false
+    /// Set while the quartz is out of view before the dunk cue (`tempF` is nil meanwhile).
+    @Published private(set) var lostSight: LostSight?
 
     var onAlert: ((Alert) -> Void)?
     /// Every cue reached, including ones whose sound is switched off (for history).
@@ -50,6 +74,14 @@ final class AlertEngine: ObservableObject {
     /// (cooling in place creeps down to 203 °F first, at under 1 °F/s).
     private let takenOffMinF = 212.0
     private var lastReadingAt: Date?
+    /// The last trusted raw reading, which the next one has to be plausible against.
+    private var anchor: (date: Date, f: Double)?
+    /// Expected cooling from `anchor`, worked out only when a reading looks wrong or after a pause.
+    private var anchorCurve: [(t: Double, f: Double)]?
+    private var suspectFrames = 0
+    private var lostAnnounced = false
+    private var lastMovedAwayAt: Date?
+    private var armedAt: Date?
     private let armMargin = 25.0  // must be this far above a target before crossing it counts
     private let traceSeconds: TimeInterval = 240
 
@@ -66,13 +98,34 @@ final class AlertEngine: ObservableObject {
             eta = nil
             lowFrames += 1
             if lowFrames == 2 { reachedLow(date) }  // two in a row (~1 s), so a single dropout doesn't count
+            // The GO pauses for ~4 s by itself at its preset temps, so LOW only counts as "moved away" after 6 s.
+            if lowFrames >= 12, lostSight != nil { announceMovedAway(date) }
+            if lostSight != nil { objectWillChange.send() }  // the estimate moves on
             if let last = lastReadingAt, date.timeIntervalSince(last) > 90 { resetCycle() }
             updateCycleActive()
             return
         }
         lowFrames = 0
-        lastReadingAt = date
         let raw = Temp.f(fromC: Double(c))
+        guard plausible(raw, at: date) else {
+            // Fell faster than quartz cools: the GO is looking at something else. One frame could be a glitch.
+            suspectFrames += 1
+            if suspectFrames == 2 { droppedOut(date) }
+            if suspectFrames >= 2, lostSight != nil { announceMovedAway(date) }
+            if lostSight != nil { objectWillChange.send() }  // the estimate moves on
+            if let last = lastReadingAt, date.timeIntervalSince(last) > 90 { resetCycle() }
+            updateCycleActive()
+            return
+        }
+        suspectFrames = 0
+        if lostSight != nil {  // back in view: carry on from here
+            lostSight = nil
+            lostAnnounced = false
+            window.removeAll()
+        }
+        anchor = (date, raw)
+        anchorCurve = nil
+        lastReadingAt = date
         recentRaw.append((date, raw))
         recentRaw.removeAll { date.timeIntervalSince($0.date) > 4 }
         window.append(raw)
@@ -87,7 +140,7 @@ final class AlertEngine: ObservableObject {
 
         // Arm: being clearly above a target means the next downward crossing is an alert.
         if t >= dabF + armMargin {
-            if !readyArmed { peakF = nil }  // a fresh heat cycle
+            if !readyArmed { peakF = nil; armedAt = date }  // a fresh heat cycle
             readyArmed = true
             dunkArmed = true
             closeDunkWindow()
@@ -146,7 +199,82 @@ final class AlertEngine: ObservableObject {
             dunkBelow = 0
             lastDunkAt = date
             fire(.takenOff, date)
+        } else if readyArmed || dunkArmed {
+            beginLostSight()
         }
+    }
+
+    // MARK: Out of view
+
+    /// Whether `raw` could follow the last trusted reading. Loading the dab pulls the reading down by
+    /// ~20 °F at once and up to ~10 °F/s for a few seconds; past that, cooling follows the expected curve.
+    private func plausible(_ raw: Double, at date: Date) -> Bool {
+        guard let a = anchor, readyArmed || dunkArmed || dunkWindowOpen else { return true }
+        let dt = date.timeIntervalSince(a.date)
+        let expected = dt <= 2 ? a.f : LostSight(since: a.date, fromF: a.f, curve: expectedCurve()).estimate(at: date)
+        return raw >= expected - 30 - 5 * min(dt, 8) - 0.35 * (a.f - expected)
+    }
+
+    /// Where the quartz should be heading from the last trusted reading: the reference cooldown slid to
+    /// pass through it, else the cooling rate just before, else a typical rate.
+    private func expectedCurve() -> [(t: Double, f: Double)] {
+        if let c = anchorCurve { return c }
+        guard let a = anchor else { return [] }
+        typealias Sample = DabSession.Sample
+        let recent = trace.filter { a.date.timeIntervalSince($0.date) <= 8 }
+            .map { Sample(t: $0.date.timeIntervalSince(a.date), f: $0.f) }
+        var curve = DetailModel.project(from: Sample(t: 0, f: a.f), reference: referenceCurve.map { Sample(t: $0.t, f: $0.f) },
+                                        recent: recent, floorF: Self.lowThresholdF).map { (t: $0.t, f: $0.f) }
+        if curve.count < 2 {
+            let ambient = 75.0, k = 0.005
+            curve = stride(from: 0.0, through: 600, by: 2).map { (t: $0, f: ambient + (a.f - ambient) * exp(-k * $0)) }
+        }
+        anchorCurve = curve
+        return curve
+    }
+
+    /// Two readings in a row far below anything the quartz could have cooled to.
+    private func droppedOut(_ date: Date) {
+        guard let a = anchor else { return }
+        window.removeAll()
+        tempF = nil
+        eta = nil
+        if dunkWindowOpen {
+            closeDunkWindow()
+            fire(.takenOff, date)
+        } else if dunkArmed, !readyArmed, a.f <= dunkF + 5 {
+            // Pulled right at the dunk temp, as in `reachedLow`.
+            dunkArmed = false
+            dunkBelow = 0
+            lastDunkAt = date
+            fire(.takenOff, date)
+        } else if readyArmed || dunkArmed {
+            beginLostSight()
+        }
+    }
+
+    private func beginLostSight() {
+        guard lostSight == nil, let a = anchor else { return }
+        lostSight = LostSight(since: a.date, fromF: a.f, curve: expectedCurve())
+        readyBelow = 0
+        dunkBelow = 0
+    }
+
+    /// Plays "moved away" once per time out of view (not while the quartz is still being put in place).
+    private func announceMovedAway(_ date: Date) {
+        guard !lostAnnounced, let armed = armedAt, date.timeIntervalSince(armed) >= 3 else { return }
+        lostAnnounced = true
+        if let last = lastMovedAwayAt, date.timeIntervalSince(last) < 10 { return }
+        lastMovedAwayAt = date
+        fire(.movedAway, date)
+    }
+
+    private func clearSight() {
+        anchor = nil
+        anchorCurve = nil
+        suspectFrames = 0
+        lostAnnounced = false
+        if lostSight != nil { lostSight = nil }
     }
 
     private func closeDunkWindow() {
@@ -163,6 +291,7 @@ final class AlertEngine: ObservableObject {
         tempF = nil
         eta = nil
         closeDunkWindow()
+        clearSight()
         updateCycleActive()
     }
 
@@ -175,6 +304,7 @@ final class AlertEngine: ObservableObject {
         closeDunkWindow()
         lowFrames = 0
         recentRaw.removeAll()
+        clearSight()
         eta = nil
         etaTargetF = nil
         updateCycleActive()

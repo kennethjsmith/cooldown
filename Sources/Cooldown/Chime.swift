@@ -26,6 +26,7 @@ enum SoundCatalog {
     static let defaultReminder = "bundle:Hurry up.m4a"
     static let defaultTakenOff = "bundle:Congratulations.m4a"
     static let defaultLow = "bundle:Time over.m4a"
+    static let defaultMovedAway = "bundle:Buzz.m4a"
 
     static func defaultSound(for a: AlertEngine.Alert) -> String {
         switch a {
@@ -34,6 +35,7 @@ enum SoundCatalog {
         case .reminder: return defaultReminder
         case .takenOff: return defaultTakenOff
         case .cooledToLow: return defaultLow
+        case .movedAway: return defaultMovedAway
         }
     }
 
@@ -276,7 +278,7 @@ final class Chime {
             longest = max(longest, seconds)
             lines.append("\(AudioOutputs.shared.name(of: uid)) \(ok ? "ok" : "FAILED")")
         }
-        if prefs.speak, alert != .takenOff, alert != .cooledToLow {
+        if prefs.speak, alert == .ready || alert == .dunk || alert == .reminder {
             let phrase = alert == .ready ? "Ready to dab" : "Dunk it"
             let token = current
             Voice.file(for: phrase) { [weak self] url in

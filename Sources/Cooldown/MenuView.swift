@@ -9,7 +9,9 @@ struct MenuView: View {
         let zone = model.zone(forF: t)
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text(t.map { model.prefs.format(f: $0, unit: true) } ?? (model.device.isConnected ? "LOW" : "—"))
+                Text(t.map { model.prefs.format(f: $0, unit: true) }
+                     ?? model.engine.lostSight.map { "~" + model.prefs.format(f: $0.estimate(at: Date()), unit: true) }
+                     ?? (model.device.isConnected ? "LOW" : "—"))
                     .font(.system(size: 40, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(t == nil ? Color.secondary : zone.color)

@@ -6,7 +6,7 @@ little screen.
 
 <p align="center">
   <img src="docs/images/widget-cooling.png" width="286" alt="The desktop widget: 621°F, hot, dab temperature in about 21 seconds">
-  <img src="docs/images/menu.png" width="330" alt="The menu-bar dropdown with the temperature, countdown and targets">
+  <img src="docs/images/menu.png" width="330" alt="The menu-bar dropdown: the temperature, the countdown, the targets, and a chime toggle for each cue in three groups">
 </p>
 
 ## What it does
@@ -86,6 +86,9 @@ right-click (options). The detail view also opens from the menu-bar dropdown; Es
 Readings are smoothed over three samples, and each cue needs two readings in a row, so a stray reading
 doesn't set one off. The countdown learns from your last smooth cooldown, falling back to a cooling model
 until it has one.
+
+On screen, the reading shows DAB NOW while it is within 20 °F of your dab temperature and DUNK NOW from your
+dunk temperature down, never above it.
 
 <p align="center">
   <img src="docs/images/settings-alerts.png" width="420" alt="Settings: targets and the sound for each cue">

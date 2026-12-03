@@ -150,6 +150,17 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// The status pill's wording while a cue is flashing. "Dab now" only holds inside the dab band: a fast
+    /// cooldown drops out of it before the flash ends, and from there the pill names the zone as usual.
+    func flashLabel(forF t: Double?) -> String? {
+        guard let flash else { return nil }
+        if flash.alert == .ready {
+            let z = zone(forF: t)
+            return z == .cooling || z == .dunk ? nil : "DAB NOW"
+        }
+        return "DUNK NOW"
+    }
+
     /// Plays an alert as a test (sound + flash), without touching history.
     func test(_ a: AlertEngine.Alert) {
         Chime.shared.play(a, prefs: prefs)

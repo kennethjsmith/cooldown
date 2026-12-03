@@ -540,7 +540,7 @@ struct DetailSidebar: View {
                         .background(Capsule().fill(c.opacity(0.22)))
                         .foregroundStyle(c)
                 } else if f != nil, !zone.label.isEmpty {
-                    Text(model.flash.map { $0.alert == .ready ? "DAB NOW" : "DUNK NOW" } ?? zone.label.uppercased())
+                    Text(model.flashLabel(forF: f) ?? zone.label.uppercased())
                         .textCase(nil)  // the pill stays in capitals
                         .font(.system(size: 12 * s, weight: .bold))
                         .padding(.horizontal, 7 * s).padding(.vertical, 3 * s)

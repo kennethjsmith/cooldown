@@ -132,8 +132,8 @@ struct WidgetView: View {
                         .help("Position locked. Right-click to unlock.")
                 }
                 Spacer()
-                if let flash {
-                    chip(flash.alert == .ready ? "DAB NOW" : "DUNK NOW",
+                if let flash, let label = model.flashLabel(forF: t) {
+                    chip(label,
                          flash.alert == .ready ? AppModel.Zone.ready.color : AppModel.Zone.dunk.color)
                 } else if t != nil {
                     chip(zone.label.uppercased(), zone.color)

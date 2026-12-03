@@ -35,8 +35,25 @@ struct MenuView: View {
 
             Divider()
 
-            Toggle("Chime when ready to dab", isOn: $model.prefs.readyAlert)
-            Toggle("Chime when it's time to dunk", isOn: $model.prefs.dunkAlert)
+            // Every cue's sound, named as in Settings → Alerts (which also picks the sounds).
+            Text("Chimes").font(.callout).foregroundStyle(.secondary)
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
+                GridRow {
+                    Toggle("Ready to dab", isOn: $model.prefs.readyAlert)
+                    Toggle("Time to dunk", isOn: $model.prefs.dunkAlert)
+                }
+                GridRow {
+                    Toggle("Dunk reminder", isOn: $model.prefs.reminderAlert)
+                    Toggle("Taken off in time", isOn: $model.prefs.takenOffAlert)
+                }
+                GridRow {
+                    Toggle("Left too long", isOn: $model.prefs.lowAlert)
+                    Toggle("Moved out of view", isOn: $model.prefs.movedAwayAlert)
+                }
+            }
+
+            Divider()
+
             Toggle("Show desktop widget", isOn: $model.prefs.widgetVisible)
 
             Button {

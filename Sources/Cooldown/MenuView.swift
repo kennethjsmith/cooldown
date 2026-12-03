@@ -35,20 +35,27 @@ struct MenuView: View {
 
             Divider()
 
-            // Every cue's sound, named as in Settings → Alerts (which also picks the sounds).
+            // Every cue's sound, named as in Settings → Alerts (which also picks the sounds), grouped by what
+            // they're for.
             Text("Chimes").font(.callout).foregroundStyle(.secondary)
-            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 7) {
+                chimeGroup("Temperatures")
                 GridRow {
                     Toggle("Ready to dab", isOn: $model.prefs.readyAlert)
                     Toggle("Time to dunk", isOn: $model.prefs.dunkAlert)
                 }
                 GridRow {
                     Toggle("Dunk reminder", isOn: $model.prefs.reminderAlert)
-                    Toggle("Taken off in time", isOn: $model.prefs.takenOffAlert)
                 }
+                chimeGroup("After the dunk").padding(.top, 5)
                 GridRow {
+                    Toggle("Taken off in time", isOn: $model.prefs.takenOffAlert)
                     Toggle("Left too long", isOn: $model.prefs.lowAlert)
+                }
+                chimeGroup("Thermometer aim").padding(.top, 5)
+                GridRow {
                     Toggle("Moved out of view", isOn: $model.prefs.movedAwayAlert)
+                    Toggle("Back in view", isOn: $model.prefs.backInViewAlert)
                 }
             }
 
@@ -75,6 +82,17 @@ struct MenuView: View {
         .toggleStyle(.checkbox)
         .padding(16)
         .frame(width: 300)
+    }
+}
+
+extension MenuView {
+    /// A small heading over one group of chime toggles.
+    fileprivate func chimeGroup(_ title: String) -> some View {
+        Text(title.uppercased())
+            .font(.system(size: 10, weight: .semibold))
+            .kerning(0.4)
+            .foregroundStyle(.tertiary)
+            .gridCellColumns(2)
     }
 }
 

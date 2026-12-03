@@ -135,6 +135,7 @@ final class History: ObservableObject {
     }
 
     func mark(_ alert: AlertEngine.Alert, at date: Date, f: Double?) {
+        guard alert != .backInView else { return }  // a sound only; the graph already shows the reading resume
         guard let s = current else { return }
         switch alert {
         case .ready: current?.readyAt = date

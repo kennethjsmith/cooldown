@@ -14,6 +14,7 @@ final class AlertEngine: ObservableObject {
         case takenOff = "taken-off"
         case cooledToLow = "left-to-LOW"
         case movedAway = "moved-away"
+        case backInView = "back-in-view"
     }
 
     /// The quartz is out of the GO's view mid-cooldown; where it probably is meanwhile.
@@ -70,6 +71,7 @@ final class AlertEngine: ObservableObject {
     /// Unsmoothed readings from the last few seconds, to tell "taken off" from "cooled to LOW".
     private var recentRaw: [(date: Date, f: Double)] = []
     private var lowFrames = 0
+    private var heldAfterLow = false
     /// A reading this hot shortly before LOW means the quartz was moved away, not that it cooled
     /// (cooling in place creeps down to 203 °F first, at under 1 °F/s).
     private let takenOffMinF = 212.0
@@ -97,6 +99,7 @@ final class AlertEngine: ObservableObject {
             tempF = nil
             eta = nil
             lowFrames += 1
+            heldAfterLow = false
             if lowFrames == 2 { reachedLow(date) }  // two in a row (~1 s), so a single dropout doesn't count
             // The GO pauses for ~4 s by itself at its preset temps, so LOW only counts as "moved away" after 6 s.
             if lowFrames >= 12, lostSight != nil { announceMovedAway(date) }
@@ -105,6 +108,13 @@ final class AlertEngine: ObservableObject {
             updateCycleActive()
             return
         }
+        // One reading in the middle of LOW is the GO catching something on the quartz's way out (or in): wait for
+        // a second in a row (~0.5 s) before showing a temperature again.
+        if lowFrames >= 2, !heldAfterLow {
+            heldAfterLow = true
+            return
+        }
+        heldAfterLow = false
         lowFrames = 0
         let raw = Temp.f(fromC: Double(c))
         guard plausible(raw, at: date) else {
@@ -118,7 +128,9 @@ final class AlertEngine: ObservableObject {
             return
         }
         suspectFrames = 0
+        var regained = false
         if lostSight != nil {  // back in view: carry on from here
+            regained = lostAnnounced  // only worth saying if "moved away" was said
             lostSight = nil
             lostAnnounced = false
             window.removeAll()
@@ -175,6 +187,8 @@ final class AlertEngine: ObservableObject {
                 fire(.reminder, date)
             }
         }
+        // Back in view, unless a cooling cue just spoke for it (it came back already at a target).
+        if regained, lastAlert?.at != date { fire(.backInView, date) }
         updateETA(now: date, t: t)
         updateCycleActive()
     }

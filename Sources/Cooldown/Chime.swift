@@ -27,6 +27,7 @@ enum SoundCatalog {
     static let defaultTakenOff = "bundle:Congratulations.m4a"
     static let defaultLow = "bundle:Time over.m4a"
     static let defaultMovedAway = "bundle:Buzz.m4a"
+    static let defaultBackInView = "bundle:Confirm.m4a"
 
     static func defaultSound(for a: AlertEngine.Alert) -> String {
         switch a {
@@ -36,6 +37,7 @@ enum SoundCatalog {
         case .takenOff: return defaultTakenOff
         case .cooledToLow: return defaultLow
         case .movedAway: return defaultMovedAway
+        case .backInView: return defaultBackInView
         }
     }
 

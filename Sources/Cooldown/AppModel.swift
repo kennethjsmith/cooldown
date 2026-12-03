@@ -48,6 +48,9 @@ final class AppModel: ObservableObject {
         device.onSample = { [weak self] date, c in
             guard let self else { return }
             self.engine.ingest(date, celsius: c)
+            // LOW: the quartz has left the GO's view, so "dunk now" is over. Dropped for good (not just hidden),
+            // so a stray reading on the way out can't bring it back.
+            if c == nil, let f = self.flash, !f.isTest, f.alert != .ready { self.flash = nil }
             self.history.ingest(date, f: self.engine.tempF, prefs: self.prefs)
         }
         device.onDemoRestart = { [weak self] in self?.history.finish() }
@@ -60,6 +63,8 @@ final class AppModel: ObservableObject {
         engine.onCue = { [weak self] alert, date in
             guard let self else { return }
             self.history.mark(alert, at: date, f: self.engine.tempF)
+            // The quartz is off (or went cold in place): "dunk now" is over, whatever is left of its 8 seconds.
+            if alert == .takenOff || alert == .cooledToLow, let f = self.flash, !f.isTest, f.alert != .ready { self.flash = nil }
         }
         // Runs after the command that produced these settings has finished (so the link isn't busy).
         device.onSettings = { [weak self] _ in DispatchQueue.main.async { self?.reconcileDevice() } }
@@ -151,7 +156,8 @@ final class AppModel: ObservableObject {
     }
 
     /// The flash as the widget, menu bar and detail view show it. "Dab now" only holds inside the dab band: a
-    /// fast cooldown drops out of it before the 8 seconds are up, and the flash ends there. (Tests always show.)
+    /// fast cooldown drops out of it before the 8 seconds are up, and the flash ends there. ("Dunk now" ends when
+    /// the reading goes LOW, where readings arrive. Tests always show.)
     var visibleFlash: (alert: AlertEngine.Alert, until: Date, isTest: Bool)? {
         guard let flash else { return nil }
         if flash.alert == .ready, !flash.isTest {

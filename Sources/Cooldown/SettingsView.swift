@@ -79,6 +79,8 @@ struct AlertsTab: View {
                          enabled: $model.prefs.lowAlert, sound: $model.prefs.lowSound)
                 SoundRow(title: "Moved out of view", detail: "aimed away mid-cooldown; the other alerts wait until it's back",
                          enabled: $model.prefs.movedAwayAlert, sound: $model.prefs.movedAwaySound)
+                SoundRow(title: "Back in view", detail: "the GO can see the quartz again after it moved out of view",
+                         enabled: $model.prefs.backInViewAlert, sound: $model.prefs.backInViewSound)
                 HStack {
                     Text("Volume")
                     Slider(value: $model.prefs.volume, in: 0.1...1)

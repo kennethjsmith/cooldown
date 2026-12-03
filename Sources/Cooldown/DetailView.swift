@@ -492,6 +492,7 @@ struct CueStyle {
         case .takenOff: (label, color, below) = ("Taken off", Color(red: 0.55, green: 0.95, blue: 0.6), true)
         case .cooledToLow: (label, color, below) = ("LOW", Color.orange, true)
         case .movedAway: (label, color, below) = ("?", Color(white: 0.8), false)
+        case .backInView: (label, color, below) = ("Back", Color(white: 0.8), false)
         case nil: (label, color, below) = (raw, Color.gray, false)
         }
     }

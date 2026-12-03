@@ -96,14 +96,23 @@ final class DetailWindowController: NSObject, NSWindowDelegate {
         w.titleVisibility = .hidden
         w.titlebarAppearsTransparent = true
         w.appearance = NSAppearance(named: .darkAqua)
-        w.backgroundColor = NSColor(red: 0.07, green: 0.075, blue: 0.085, alpha: 1)
+        // Glass: the desktop shows through, blurred, under a dark tint (see DetailView's background).
+        w.isOpaque = false
+        w.backgroundColor = .clear
         w.minSize = NSSize(width: 760, height: 460)
         w.collectionBehavior = [.fullScreenPrimary]
         w.isReleasedWhenClosed = false
         w.tabbingMode = .disallowed
         let host = NSHostingView(rootView: DetailView(hover: hover).environmentObject(model))
         host.sizingOptions = []
-        w.contentView = host
+        let glass = NSVisualEffectView()
+        glass.material = .hudWindow
+        glass.blendingMode = .behindWindow
+        glass.state = .active  // stays glass when another app is in front
+        host.frame = glass.bounds
+        host.autoresizingMask = [.width, .height]
+        glass.addSubview(host)
+        w.contentView = glass
         w.delegate = self
         if !w.setFrameUsingName("CooldownDetail") {
             let screen = (anchor().flatMap { a in NSScreen.screens.first { $0.frame.intersects(a) } } ?? NSScreen.main)?.visibleFrame

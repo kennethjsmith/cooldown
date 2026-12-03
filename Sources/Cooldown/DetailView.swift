@@ -23,7 +23,7 @@ struct DetailView: View {
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
         }
-        .background(Color(red: 0.07, green: 0.075, blue: 0.085))
+        .background(Color(red: 0.05, green: 0.055, blue: 0.065).opacity(0.5))  // tint over the window's glass
         .environment(\.colorScheme, .dark)
         .textCase(.lowercase)  // the whole window is set in lowercase
     }

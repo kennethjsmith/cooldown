@@ -84,10 +84,15 @@ struct DetailView: View {
     }
 
     private func header(_ s: CGFloat, _ sel: Selection?) -> some View {
-        HStack(spacing: 10 * s) {
-            Circle().fill(model.device.isConnected ? Color.green : Color.orange).frame(width: 8 * s, height: 8 * s)
+        HStack(spacing: 7 * s) {
+            // The app's mark and name, then where the readings come from.
+            CooldownMark().frame(width: 18 * s, height: 18 * s)
+            Text("Cooldown")
+                .font(.system(size: 15 * s, weight: .semibold))
+                .padding(.trailing, 7 * s)
+            Circle().fill(model.device.isConnected ? Color.green : Color.orange).frame(width: 6 * s, height: 6 * s)
             Text(model.device.isDemo ? "Demo" : (model.device.isConnected ? "Dab Rite GO" : "Not connected"))
-                .font(.system(size: 13 * s, weight: .medium))
+                .font(.system(size: 12 * s, weight: .medium))
                 .foregroundStyle(.secondary)
             Spacer()
             if let sel {
@@ -540,7 +545,7 @@ struct DetailSidebar: View {
                         .background(Capsule().fill(c.opacity(0.22)))
                         .foregroundStyle(c)
                 } else if f != nil, !zone.label.isEmpty {
-                    Text(model.flashLabel(forF: f) ?? zone.label.uppercased())
+                    Text(model.flashLabel ?? zone.label.uppercased())
                         .textCase(nil)  // the pill stays in capitals
                         .font(.system(size: 12 * s, weight: .bold))
                         .padding(.horizontal, 7 * s).padding(.vertical, 3 * s)
@@ -548,12 +553,14 @@ struct DetailSidebar: View {
                         .foregroundStyle(zone.color)
                 }
                 if f == nil, d.lostF != nil {
-                    Text("OUT OF VIEW?")
+                    // A quiet warning: the reading itself stays grey, the pill is the amber of the LOW line.
+                    Label("OUT OF VIEW", systemImage: "eye.slash.fill")
+                        .labelStyle(.titleAndIcon)
                         .textCase(nil)  // the pill stays in capitals
                         .font(.system(size: 12 * s, weight: .bold))
                         .padding(.horizontal, 7 * s).padding(.vertical, 3 * s)
-                        .background(Capsule().fill(Color.white.opacity(0.14)))
-                        .foregroundStyle(.secondary)
+                        .background(Capsule().fill(Color.orange.opacity(0.22)))
+                        .foregroundStyle(Color.orange)
                     Text("estimating").font(.system(size: 14 * s)).foregroundStyle(.secondary)
                 }
                 if let r = d.rate, f != nil, d.ending == nil {
@@ -668,5 +675,35 @@ struct DetailSidebar: View {
         let unit = model.prefs.showCelsius ? "°C/s" : "°F/s"
         if abs(v) < 0.15 { return "holding steady" }
         return String(format: v < 0 ? "↓ %.1f%@" : "↑ %.1f%@", abs(v), unit)  // the pill already says what it's doing
+    }
+}
+
+/// Cooldown's mark: a cooling curve coming to rest, hot at the top to cool at the bottom in the zone colours.
+struct CooldownMark: View {
+    private struct Curve: Shape {
+        func path(in r: CGRect) -> Path {
+            let s = min(r.width, r.height)
+            func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: r.minX + x * s, y: r.minY + y * s) }
+            var line = Path()
+            line.move(to: p(0.15, 0.12))
+            line.addCurve(to: p(0.85, 0.80), control1: p(0.20, 0.66), control2: p(0.48, 0.79))
+            return line
+        }
+    }
+
+    var body: some View {
+        GeometryReader { g in
+            let s = min(g.size.width, g.size.height)
+            LinearGradient(stops: [.init(color: AppModel.Zone.hot.color, location: 0.15),
+                                   .init(color: AppModel.Zone.ready.color, location: 0.5),
+                                   .init(color: AppModel.Zone.cooling.color, location: 0.85)],
+                           startPoint: .top, endPoint: .bottom)
+                .mask {
+                    ZStack {
+                        Curve().stroke(style: StrokeStyle(lineWidth: 0.14 * s, lineCap: .round))
+                        Circle().frame(width: 0.24 * s, height: 0.24 * s).position(x: 0.85 * s, y: 0.80 * s)
+                    }
+                }
+        }
     }
 }

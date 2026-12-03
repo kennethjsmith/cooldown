@@ -118,7 +118,7 @@ struct WidgetView: View {
     var body: some View {
         let t = model.engine.tempF
         let zone = model.zone(forF: t)
-        let flash = model.flash
+        let flash = model.visibleFlash
         VStack(alignment: .leading, spacing: large ? 6 : 4) {
             HStack(spacing: 6) {
                 Circle().fill(model.device.isConnected ? Color.green : Color.orange).frame(width: 7, height: 7)
@@ -132,13 +132,13 @@ struct WidgetView: View {
                         .help("Position locked. Right-click to unlock.")
                 }
                 Spacer()
-                if let flash, let label = model.flashLabel(forF: t) {
+                if let flash, let label = model.flashLabel {
                     chip(label,
                          flash.alert == .ready ? AppModel.Zone.ready.color : AppModel.Zone.dunk.color)
                 } else if t != nil {
                     chip(zone.label.uppercased(), zone.color)
                 } else if model.engine.lostSight != nil {
-                    chip("OUT OF VIEW?", .secondary)
+                    chip("OUT OF VIEW", .orange, symbol: "eye.slash.fill")
                 }
             }
             HStack(alignment: .firstTextBaseline, spacing: 2) {
@@ -207,8 +207,11 @@ struct WidgetView: View {
         }
     }
 
-    private func chip(_ text: String, _ color: Color) -> some View {
-        Text(text)
+    private func chip(_ text: String, _ color: Color, symbol: String? = nil) -> some View {
+        HStack(spacing: 3) {
+            if let symbol { Image(systemName: symbol) }
+            Text(text)
+        }
             .font(.system(size: large ? 11 : 9.5, weight: .bold))
             .padding(.horizontal, 6).padding(.vertical, 2)
             .background(Capsule().fill(color.opacity(0.22)))

@@ -26,7 +26,7 @@ final class AppModel: ObservableObject {
     let history = History(loadFromDisk: !DeviceManager.demoRequested)
 
     /// Set when an alert fires; the widget and menu flash until this time.
-    @Published private(set) var flash: (alert: AlertEngine.Alert, until: Date)?
+    @Published private(set) var flash: (alert: AlertEngine.Alert, until: Date, isTest: Bool)?
 
     private var bag = Set<AnyCancellable>()
     private var tick: Timer?
@@ -144,27 +144,30 @@ final class AppModel: ObservableObject {
         let played = Chime.shared.play(a, prefs: prefs)
         Log.write("ALERT \(a.rawValue) at \(engine.tempF.map { "\(Int($0.rounded()))°F" } ?? "LOW"): \(played)")
         guard a == .ready || a == .dunk || a == .reminder else { return }  // reactions don't flash the widget
-        flash = (a, Date().addingTimeInterval(8))
+        flash = (a, Date().addingTimeInterval(8), false)
         DispatchQueue.main.asyncAfter(deadline: .now() + 8.1) { [weak self] in
             if let f = self?.flash, f.until <= Date() { self?.flash = nil }
         }
     }
 
-    /// The status pill's wording while a cue is flashing. "Dab now" only holds inside the dab band: a fast
-    /// cooldown drops out of it before the flash ends, and from there the pill names the zone as usual.
-    func flashLabel(forF t: Double?) -> String? {
+    /// The flash as the widget, menu bar and detail view show it. "Dab now" only holds inside the dab band: a
+    /// fast cooldown drops out of it before the 8 seconds are up, and the flash ends there. (Tests always show.)
+    var visibleFlash: (alert: AlertEngine.Alert, until: Date, isTest: Bool)? {
         guard let flash else { return nil }
-        if flash.alert == .ready {
-            let z = zone(forF: t)
-            return z == .cooling || z == .dunk ? nil : "DAB NOW"
+        if flash.alert == .ready, !flash.isTest {
+            let z = zone(forF: engine.tempF)
+            if z == .cooling || z == .dunk { return nil }
         }
-        return "DUNK NOW"
+        return flash
     }
+
+    /// The status pill's wording while a cue is flashing.
+    var flashLabel: String? { visibleFlash.map { $0.alert == .ready ? "DAB NOW" : "DUNK NOW" } }
 
     /// Plays an alert as a test (sound + flash), without touching history.
     func test(_ a: AlertEngine.Alert) {
         Chime.shared.play(a, prefs: prefs)
-        flash = (a, Date().addingTimeInterval(4))
+        flash = (a, Date().addingTimeInterval(4), true)
         DispatchQueue.main.asyncAfter(deadline: .now() + 4.1) { [weak self] in
             if let f = self?.flash, f.until <= Date() { self?.flash = nil }
         }

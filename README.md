@@ -76,7 +76,7 @@ pairing mode again. The GO switches itself off after five minutes without a butt
 | Moved out of view | Before the dunk cue, the reading fell faster than quartz can cool (or went to LOW while still hot): the GO lost sight of it. The other cues wait, the graph carries on as a dotted estimate with a `?`, and everything picks back up when the quartz is in view again |
 
 <p align="center">
-  <img src="docs/images/moved-away.gif" width="760" alt="The detail view while the quartz is moved out of view: the reading turns into a grey estimate under an amber out-of-view pill, the graph carries on dotted, and both pick back up when the quartz returns">
+  <img src="docs/images/demo.gif" width="760" alt="A full cooldown: a click on the widget opens the detail view, the dab cue fires and the widget flashes green, the quartz is moved out of view and the reading becomes a grey estimate under an amber pill, the menu-bar dropdown opens, the middle of the cooldown plays at 16×, then the dunk cue fires and the quartz is taken off">
 </p>
 
 The widget responds to a click (open or fold away the detail view), a drag (move it, unless locked) and a

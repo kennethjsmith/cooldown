@@ -53,15 +53,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// The app's mark (the cooling curve coming to rest) as a menu-bar template image.
+    private static let markImage: NSImage = {
+        let image = NSImage(size: NSSize(width: 17, height: 16), flipped: false) { r in
+            let m: CGFloat = 15, ox = (r.width - m) / 2, oy = (r.height - m) / 2
+            func p(_ x: CGFloat, _ y: CGFloat) -> NSPoint { NSPoint(x: ox + x * m, y: oy + y * m) }
+            let line = NSBezierPath()
+            line.move(to: p(0.14, 0.90))
+            line.curve(to: p(0.84, 0.20), controlPoint1: p(0.19, 0.34), controlPoint2: p(0.47, 0.21))
+            line.lineWidth = 1.9
+            line.lineCapStyle = .round
+            NSColor.black.setStroke()
+            line.stroke()
+            NSColor.black.setFill()
+            NSBezierPath(ovalIn: NSRect(x: p(0.84, 0.20).x - 2.1, y: p(0.84, 0.20).y - 2.1, width: 4.2, height: 4.2)).fill()
+            return true
+        }
+        image.accessibilityDescription = "Cooldown"
+        return image
+    }()
+
     private func updateStatusItem() {
         guard let button = statusItem.button else { return }
         let t = model.engine.tempF
-        let symbol: String
+        var symbol: String?  // nil: the app's own mark
         var title = ""
         if !model.device.isConnected {
             symbol = "thermometer.medium.slash"
         } else if let t {
-            symbol = model.visibleFlash != nil ? "bell.fill" : "flame.fill"
+            symbol = model.visibleFlash != nil ? "bell.fill" : nil
             title = " " + model.prefs.format(f: t)
         } else if let lost = model.engine.lostSight {
             symbol = "questionmark.circle"
@@ -70,8 +90,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             symbol = "thermometer.medium"
             title = " LOW"
         }
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Cooldown")
-        image?.isTemplate = true
+        let image = symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: "Cooldown") } ?? Self.markImage
+        image.isTemplate = true
         button.image = image
         let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
         button.attributedTitle = NSAttributedString(string: title, attributes: [.font: font])

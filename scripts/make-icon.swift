@@ -1,4 +1,4 @@
-// Renders Resources/AppIcon.icns: a warm flame on a dark rounded square.
+// Renders Resources/AppIcon.icns: the cooling-curve mark on a dark rounded square.
 // Usage: swift scripts/make-icon.swift <output.icns>
 import AppKit
 
@@ -17,28 +17,30 @@ func render(_ px: Int) -> Data {
     let inset = s * 0.09
     let rect = NSRect(x: inset, y: inset, width: s - 2 * inset, height: s - 2 * inset)
     let shape = NSBezierPath(roundedRect: rect, xRadius: rect.width * 0.225, yRadius: rect.width * 0.225)
-    NSGradient(colors: [NSColor(red: 0.16, green: 0.10, blue: 0.22, alpha: 1), NSColor(red: 0.05, green: 0.04, blue: 0.08, alpha: 1)])!
+    NSGradient(colors: [NSColor(red: 0.13, green: 0.14, blue: 0.20, alpha: 1), NSColor(red: 0.05, green: 0.05, blue: 0.08, alpha: 1)])!
         .draw(in: shape, angle: -90)
 
-    // Soft glow behind the flame.
-    let glow = NSGradient(colors: [NSColor(red: 1, green: 0.45, blue: 0.1, alpha: 0.45), NSColor(red: 1, green: 0.45, blue: 0.1, alpha: 0)])!
-    glow.draw(in: NSBezierPath(ovalIn: rect.insetBy(dx: rect.width * 0.12, dy: rect.width * 0.12)), relativeCenterPosition: NSPoint(x: 0, y: -0.15))
-
-    let cfg = NSImage.SymbolConfiguration(pointSize: s * 0.46, weight: .semibold)
-    if let sym = NSImage(systemSymbolName: "flame.fill", accessibilityDescription: nil)?.withSymbolConfiguration(cfg) {
-        let size = sym.size
-        let r = NSRect(x: (s - size.width) / 2, y: (s - size.height) / 2 + s * 0.01, width: size.width, height: size.height)
-        // Tint: draw the symbol as a mask, then fill a gradient through it.
-        let tinted = NSImage(size: size)
-        tinted.lockFocus()
-        sym.draw(in: NSRect(origin: .zero, size: size))
-        NSGraphicsContext.current?.compositingOperation = .sourceAtop
-        NSGradient(colors: [NSColor(red: 1.0, green: 0.85, blue: 0.3, alpha: 1), NSColor(red: 1.0, green: 0.42, blue: 0.12, alpha: 1),
-                            NSColor(red: 0.92, green: 0.18, blue: 0.25, alpha: 1)])!
-            .draw(in: NSRect(origin: .zero, size: size), angle: -90)
-        tinted.unlockFocus()
-        tinted.draw(in: r)
-    }
+    // The mark: a cooling curve coming to rest, hot at the top to cool at the bottom in the app's zone colours.
+    let m = rect.width * 0.62, ox = rect.midX - m / 2, oy = rect.midY - m / 2
+    func p(_ x: CGFloat, _ y: CGFloat) -> NSPoint { NSPoint(x: ox + x * m, y: oy + y * m) }
+    let mark = NSImage(size: NSSize(width: s, height: s))
+    mark.lockFocus()
+    let line = NSBezierPath()
+    line.move(to: p(0.15, 0.88))
+    line.curve(to: p(0.85, 0.20), controlPoint1: p(0.20, 0.34), controlPoint2: p(0.48, 0.21))
+    line.lineWidth = 0.13 * m
+    line.lineCapStyle = .round
+    NSColor.black.setStroke()
+    line.stroke()
+    NSColor.black.setFill()
+    NSBezierPath(ovalIn: NSRect(x: p(0.85, 0.20).x - 0.11 * m, y: p(0.85, 0.20).y - 0.11 * m, width: 0.22 * m, height: 0.22 * m)).fill()
+    // Tint: fill a gradient through what was just drawn.
+    NSGraphicsContext.current?.compositingOperation = .sourceAtop
+    NSGradient(colors: [NSColor(red: 1.0, green: 0.72, blue: 0.2, alpha: 1), NSColor(red: 0.3, green: 0.9, blue: 0.45, alpha: 1),
+                        NSColor(red: 0.35, green: 0.68, blue: 1.0, alpha: 1)], atLocations: [0.15, 0.5, 0.85], colorSpace: .deviceRGB)!
+        .draw(in: NSRect(x: ox, y: oy, width: m, height: m), angle: -90)
+    mark.unlockFocus()
+    mark.draw(in: NSRect(x: 0, y: 0, width: s, height: s))
     NSGraphicsContext.restoreGraphicsState()
     return rep.representation(using: .png, properties: [:])!
 }

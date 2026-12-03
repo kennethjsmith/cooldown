@@ -330,7 +330,7 @@ final class AppModel: ObservableObject {
         if t >= dab + 101 { return .tooHot }
         if t > dab + 20 { return .hot }
         if t >= dab - 20 { return .ready }
-        if t > dunk + 10 { return .cooling }
+        if t > dunk { return .cooling }  // no early margin: dunking above the dunk temp is the thing to avoid
         return .dunk
     }
 

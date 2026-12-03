@@ -55,7 +55,19 @@ final class AlertEngine: ObservableObject {
     /// Every cue reached, including ones whose sound is switched off (for history).
     var onCue: ((Alert, Date) -> Void)?
     /// A previous session's cooling curve (seconds, °F), used for the countdown when it covers the range.
-    var referenceCurve: [(t: Double, f: Double)] = []
+    var referenceCurve: [(t: Double, f: Double)] = [] { didSet { forgetAlignment() } }
+    /// Where the reference cooldown sits in wall time: the moment of its t = 0, slid so that the curve passes
+    /// through the current reading. The GO reports whole °C, so a reading only says something new at the moment
+    /// it steps down; the alignment is measured at those steps and eased between them. Countdowns and the
+    /// graph's projection hang off this, so they tick a second per second instead of jumping with each step.
+    private(set) var referenceStart: Date?
+    private var lastStepF: Double?
+    /// The time the Newton fit expects to reach the countdown's target (no reference to follow), eased.
+    private var fitHit: (target: Double, at: Date)?
+    /// When the countdown expects to reach its target. The GO goes quiet for about 4 s as it reaches one of its
+    /// presets, so the countdown also ticks by the clock (`tickETA`) rather than only as readings arrive.
+    private var etaAt: Date?
+    private var etaTicker: Timer?
 
     private let prefs: Prefs
     private var window: [Double] = []
@@ -87,7 +99,12 @@ final class AlertEngine: ObservableObject {
     private let armMargin = 25.0  // must be this far above a target before crossing it counts
     private let traceSeconds: TimeInterval = 240
 
-    init(prefs: Prefs) { self.prefs = prefs }
+    init(prefs: Prefs) {
+        self.prefs = prefs
+        etaTicker = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.tickETA() }
+    }
+
+    deinit { etaTicker?.invalidate() }
 
     var dabF: Double { Double(prefs.dabTargetF) }
     var dunkF: Double { Double(prefs.dunkTargetF) }
@@ -98,6 +115,7 @@ final class AlertEngine: ObservableObject {
             window.removeAll()
             tempF = nil
             eta = nil
+            forgetAlignment()
             lowFrames += 1
             heldAfterLow = false
             if lowFrames == 2 { reachedLow(date) }  // two in a row (~1 s), so a single dropout doesn't count
@@ -134,6 +152,7 @@ final class AlertEngine: ObservableObject {
             lostSight = nil
             lostAnnounced = false
             window.removeAll()
+            forgetAlignment()
         }
         anchor = (date, raw)
         anchorCurve = nil
@@ -304,6 +323,7 @@ final class AlertEngine: ObservableObject {
         lowFrames = 0
         tempF = nil
         eta = nil
+        forgetAlignment()
         closeDunkWindow()
         clearSight()
         updateCycleActive()
@@ -321,6 +341,7 @@ final class AlertEngine: ObservableObject {
         clearSight()
         eta = nil
         etaTargetF = nil
+        forgetAlignment()
         updateCycleActive()
     }
 
@@ -341,21 +362,61 @@ final class AlertEngine: ObservableObject {
         trace.filter { now.timeIntervalSince($0.date) <= seconds }
     }
 
-    /// Time the reference session took to cool from `from` to `to`, if it covers both.
-    private func curveETA(from: Double, to: Double) -> TimeInterval? {
-        guard let peak = referenceCurve.indices.max(by: { referenceCurve[$0].f < referenceCurve[$1].f }) else { return nil }
-        let cooling = referenceCurve[peak...]
-        guard let a = cooling.first(where: { $0.f <= from }), let b = cooling.first(where: { $0.f <= to }),
-              b.t >= a.t else { return nil }
-        return b.t - a.t
+    private func tickETA() {
+        let now = Date()
+        // Only while readings are current (a replayed recording carries its own, older dates).
+        guard eta != nil, let at = etaAt, let last = lastReadingAt, abs(now.timeIntervalSince(last)) < 8 else { return }
+        eta = max(0, at.timeIntervalSince(now))
     }
 
-    /// Newton's law of cooling, dT/dt = -k (T - ambient), fitted to the last ~8 s of readings.
+    /// The reference session from its peak on.
+    private var referenceCooling: ArraySlice<(t: Double, f: Double)> {
+        guard let peak = referenceCurve.indices.max(by: { referenceCurve[$0].f < referenceCurve[$1].f }) else { return [] }
+        return referenceCurve[peak...]
+    }
+
+    private func forgetAlignment() {
+        referenceStart = nil
+        lastStepF = nil
+        fitHit = nil
+    }
+
+    /// Slides the reference cooldown to pass through the reading `t` (see `referenceStart`).
+    private func updateAlignment(now: Date, t: Double) {
+        let cooling = referenceCooling
+        // Hotter than the reference ever was: nothing to line up with yet.
+        guard let top = cooling.first, top.f >= t, let at = cooling.first(where: { $0.f <= t })?.t else {
+            referenceStart = nil
+            lastStepF = nil
+            return
+        }
+        let measured = now.addingTimeInterval(-at)
+        // A new low is the moment the reference first read this too. (Flickering back and forth between two
+        // values on the way says nothing; a reading well above the low means it's being heated again.)
+        guard let current = referenceStart, let low = lastStepF, t <= low + 4 else {
+            referenceStart = measured
+            lastStepF = t
+            return
+        }
+        guard t < low else { return }
+        lastStepF = t
+        let off = measured.timeIntervalSince(current)
+        referenceStart = abs(off) > 6 ? measured : current.addingTimeInterval(off * 0.4)
+    }
+
+    /// The countdown: along the reference cooldown where there is one, otherwise Newton's law of cooling,
+    /// dT/dt = -k (T - ambient), fitted to the last ~8 s of readings.
     private func updateETA(now: Date, t: Double) {
+        updateAlignment(now: now, t: t)
         let target: Double? = readyArmed ? dabF : (dunkArmed ? dunkF : (reminderArmed ? reminderF : nil))
         etaTargetF = target
-        guard let target, t > target else { eta = nil; return }
-        if let fromHistory = curveETA(from: t, to: target) { eta = fromHistory; return }
+        guard let target, t > target else { eta = nil; fitHit = nil; return }
+        if let start = referenceStart, let hit = referenceCooling.first(where: { $0.f <= target })?.t {
+            fitHit = nil
+            etaAt = start.addingTimeInterval(hit)
+            eta = max(0, start.addingTimeInterval(hit).timeIntervalSince(now))
+            return
+        }
         let recent = trace.filter { now.timeIntervalSince($0.date) <= 8 }
         guard recent.count >= 6, let first = recent.first,
               now.timeIntervalSince(first.date) >= 4 else { eta = nil; return }
@@ -371,6 +432,15 @@ final class AlertEngine: ObservableObject {
         guard slope < -0.2, my > ambient + 20, target > ambient + 5 else { eta = nil; return }
         let k = -slope / (my - ambient)
         let seconds = log((t - ambient) / (target - ambient)) / k
-        eta = seconds.isFinite && seconds >= 0 && seconds < 900 ? seconds : nil
+        guard seconds.isFinite, seconds >= 0, seconds < 900 else { eta = nil; fitHit = nil; return }
+        // Each fit moves the estimate a little; ease towards it rather than showing every wobble.
+        var at = now.addingTimeInterval(seconds)
+        if let h = fitHit, h.target == target {
+            let off = at.timeIntervalSince(h.at)
+            if abs(off) <= 12 { at = h.at.addingTimeInterval(off * 0.2) }
+        }
+        fitHit = (target, at)
+        etaAt = at
+        eta = max(0, at.timeIntervalSince(now))
     }
 }

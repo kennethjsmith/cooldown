@@ -26,6 +26,26 @@ enum Replay {
         engine.onAlert = { a in
             print("  >>> ALERT \(a.rawValue.uppercased())")
         }
+        // --trace: every reading with its countdown, with this same recording as the reference cooldown.
+        let traceAll = args.contains("--trace")
+        if traceAll {
+            var p = DabProtocol.Parser()
+            let pre = AlertEngine(prefs: prefs)
+            var t0: Date?
+            var curve: [(t: Double, f: Double)] = []
+            for line in text.split(whereSeparator: \.isNewline).dropFirst() {
+                let cols = line.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
+                guard cols.count >= 4, let date = local.date(from: cols[0]) ?? iso.date(from: cols[0]),
+                      let raw = Data(hexString: cols[3]) else { continue }
+                for f in p.feed(raw) {
+                    guard case .temperature(let c) = f else { continue }
+                    pre.ingest(date, celsius: c == 0 ? nil : c)
+                    t0 = t0 ?? date
+                    if let f = pre.tempF { curve.append((date.timeIntervalSince(t0!), f)) }
+                }
+            }
+            engine.referenceCurve = curve
+        }
         var wasActive = false
         print("dab target \(prefs.dabTargetF)°F, dunk target \(prefs.dunkTargetF)°F")
         local.locale = Locale(identifier: "en_US_POSIX")
@@ -49,10 +69,10 @@ enum Replay {
                 if engine.lastAlert?.at != before, let a = engine.lastAlert { history.mark(a.alert, at: a.at, f: engine.tempF) }
                 history.ingest(date, f: engine.tempF, prefs: prefs)
                 let elapsed = date.timeIntervalSince(start!)
-                if lastPrint == nil || date.timeIntervalSince(lastPrint!) >= 10 || engine.lastAlert?.at == date {
+                if traceAll || lastPrint == nil || date.timeIntervalSince(lastPrint!) >= 10 || engine.lastAlert?.at == date {
                     lastPrint = date
                     let t = engine.tempF.map { String(format: "%5.0f°F", $0) } ?? "   --  "
-                    let eta = engine.eta.map { String(format: "eta %3.0fs to %.0f", $0, engine.etaTargetF ?? 0) } ?? ""
+                    let eta = engine.eta.map { String(format: "eta %5.1fs to %.0f", $0, engine.etaTargetF ?? 0) } ?? ""
                     print(String(format: "%6.1fs ", elapsed) + "\(t)  \(eta)")
                 }
             }

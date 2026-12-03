@@ -53,7 +53,8 @@ struct DetailModel {
             } else if let f = nowF, !ended {
                 let floor = max(AlertEngine.lowThresholdF, min(dunkF, reminderF ?? dunkF) - 15)
                 projection = Self.project(from: Sample(t: t, f: f), reference: model.engine.referenceCurve.map { Sample(t: $0.t, f: $0.f) },
-                                          recent: session.samples.filter { $0.t >= t - 8 }, floorF: floor)
+                                          recent: session.samples.filter { $0.t >= t - 8 }, floorF: floor,
+                                          referenceStartT: model.engine.referenceStart?.timeIntervalSince(session.start))
             } else {
                 projection = []
             }
@@ -107,7 +108,10 @@ struct DetailModel {
     /// Where the temperature is heading: the reference cooldown slid along in time so it passes through
     /// the current reading (the same curve the countdown uses), or Newton's law of cooling fitted to the
     /// last few seconds when there's no reference or this dab is hotter than it.
-    static func project(from now: Sample, reference: [Sample], recent: [Sample], floorF: Double) -> [Sample] {
+    /// `referenceStartT` is where the engine has the reference lined up (its t = 0, in this session's seconds);
+    /// with it the projection holds still between readings instead of being re-fitted to each one.
+    static func project(from now: Sample, reference: [Sample], recent: [Sample], floorF: Double,
+                        referenceStartT: Double? = nil) -> [Sample] {
         var out = [now]
         var from = now
 
@@ -133,6 +137,14 @@ struct DetailModel {
             }
             guard let last = out.last, !cooling.isEmpty, last.f > floorF else { return out }
             from = last
+        }
+
+        if out.count == 1, let offset = referenceStartT {
+            for p in cooling where p.t + offset > now.t && p.f < now.f {
+                out.append(Sample(t: p.t + offset, f: p.f))
+                if p.f <= floorF { break }
+            }
+            return out
         }
 
         // Slide the reference so its first reading at or below `from` lines up with `from`.

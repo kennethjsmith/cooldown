@@ -126,8 +126,16 @@ struct DetailView: View {
 
 // MARK: Chart
 
+/// The live graph's time axis, kept from one redraw to the next (see `DetailChart.xMax`).
+final class DetailAxis {
+    static let shared = DetailAxis()
+    var session: Date?
+    var xMax = 0.0
+}
+
 struct DetailChart: View {
     let d: DetailModel
+    private var axis: DetailAxis { .shared }  // one detail window
     @ObservedObject var hover: DetailHover
     let scale: CGFloat
     let celsius: Bool
@@ -169,7 +177,14 @@ struct DetailChart: View {
         var m = max(60, d.session.samples.last?.t ?? 0)
         if let p = d.projection.last { m = max(m, p.t) }
         if let n = d.nowT, d.nowF != nil || d.lostF != nil { m = max(m, n) }
-        return m + 6
+        guard d.isLive else { return m + 6 }
+        // Live, the end of the graph is an estimate that keeps shifting by a second or two. The axis takes
+        // whole steps and keeps the one it has until the estimate has clearly outgrown or left it.
+        let want = m + 6
+        if axis.session == d.session.start, want <= axis.xMax, want >= axis.xMax - 50 { return axis.xMax }
+        axis.session = d.session.start
+        axis.xMax = (want / 30).rounded(.up) * 30
+        return axis.xMax
     }
 
     private var ghostPoints: [Sample] {
@@ -611,7 +626,7 @@ struct DetailSidebar: View {
             return row(color: style.color, done: true, title: label, value: when(c.t))
         }
         if d.isLive, d.ending == nil {
-            if let eta = d.eta(to: target) { return row(color: style.color, done: false, title: label, value: "in \(clock(eta))") }
+            if let eta = d.eta(to: target) { return row(color: style.color, done: false, title: label, value: eta < 1 ? "any second" : "in \(clock(eta))") }
             if let f = d.nowF, a == .ready, abs(f - target) <= 20 { return row(color: style.color, done: false, title: label, value: "now") }
             return row(color: style.color, done: false, title: label, value: "—")
         }

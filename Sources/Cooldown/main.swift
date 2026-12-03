@@ -118,6 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if v.count == 4 { detail.setFrame(NSRect(x: v[0], y: v[1], width: v[2], height: v[3])) }
         case "hover":  // `ui hover <seconds>` / `ui hover off`: the detail chart's pointer
             detail.hover.t = args.dropFirst().first.flatMap(Double.init)
+            detail.hover.nearNow = args.dropFirst().first == "now"  // `ui hover now`: as if pointing at the live marker
         case "widget-click":  // a synthetic click on the widget (tests the click/drag handling)
             guard let w = widget else { break }
             let p = NSPoint(x: w.frame.width / 2, y: w.frame.height / 2)

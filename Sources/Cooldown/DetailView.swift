@@ -5,6 +5,8 @@ import SwiftUI
 /// redraws only the chart.
 final class DetailHover: ObservableObject {
     @Published var t: Double?
+    /// The pointer is close to the live reading's marker, which glows.
+    @Published var nearNow = false
 }
 
 /// The detail window: a big graph of the current (or a saved) cooldown with the numbers around it.
@@ -23,6 +25,7 @@ struct DetailView: View {
         }
         .background(Color(red: 0.07, green: 0.075, blue: 0.085))
         .environment(\.colorScheme, .dark)
+        .textCase(.lowercase)  // the whole window is set in lowercase
     }
 
     // MARK: Which session
@@ -58,11 +61,8 @@ struct DetailView: View {
             if let sel {
                 let d = DetailModel(model: model, session: sel.session, isLive: sel.live, now: now)
                 HStack(alignment: .top, spacing: 28 * s) {
-                    VStack(alignment: .leading, spacing: 10 * s) {
-                        DetailChart(d: d, hover: hover, scale: s, celsius: model.prefs.showCelsius,
-                                    color: { model.zone(forF: $0).color })
-                        legend(d, s)
-                    }
+                    DetailChart(d: d, hover: hover, scale: s, celsius: model.prefs.showCelsius,
+                                color: { model.zone(forF: $0).color }, zoneName: { model.zone(forF: $0).name })
                     DetailSidebar(d: d, scale: s, now: now)
                         .frame(width: 290 * s)
                 }
@@ -117,33 +117,6 @@ struct DetailView: View {
         .buttonStyle(.borderless)
         .font(.system(size: 14 * s, weight: .semibold))
     }
-
-    private func legend(_ d: DetailModel, _ s: CGFloat) -> some View {
-        HStack(spacing: 18 * s) {
-            legendItem("This dab", s) { Capsule().fill(LinearGradient(colors: [AppModel.Zone.hot.color, AppModel.Zone.ready.color, AppModel.Zone.cooling.color], startPoint: .leading, endPoint: .trailing)) }
-            if !d.projection.isEmpty {
-                legendItem("Where it's heading", s) {
-                    Path { p in p.move(to: CGPoint(x: 0, y: 1.5)); p.addLine(to: CGPoint(x: 22 * s, y: 1.5)) }
-                        .stroke(Color.white.opacity(0.6), style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
-                }
-            }
-            if let g = d.ghost {
-                legendItem("Your last full cooldown (\(g.start.formatted(.dateTime.month(.abbreviated).day().hour().minute())))", s) {
-                    Capsule().fill(Color.white.opacity(0.3))
-                }
-            }
-            Spacer()
-        }
-        .font(.system(size: 11.5 * s))
-        .foregroundStyle(.secondary)
-    }
-
-    private func legendItem<Swatch: View>(_ text: String, _ s: CGFloat, @ViewBuilder swatch: () -> Swatch) -> some View {
-        HStack(spacing: 6 * s) {
-            swatch().frame(width: 22 * s, height: 3)
-            Text(text)
-        }
-    }
 }
 
 // MARK: Chart
@@ -154,6 +127,8 @@ struct DetailChart: View {
     let scale: CGFloat
     let celsius: Bool
     let color: (Double) -> Color
+    /// What that colour means ("Too hot", "Dab temp"…), shown beside it in the hover card.
+    let zoneName: (Double) -> String
 
     private typealias Sample = DabSession.Sample
 
@@ -236,10 +211,23 @@ struct DetailChart: View {
             }
         }
         .chartYAxis {
-            AxisMarks(position: .leading, values: .stride(by: yStride)) { v in
+            AxisMarks(position: .leading, values: .stride(by: yStride)) { _ in
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 0.6)).foregroundStyle(Color.white.opacity(0.08))
+            }
+            // The scale, minus any number a target's own would sit on top of.
+            AxisMarks(position: .leading, values: scaleValues(domain)) { v in
                 AxisValueLabel {
                     if let f = v.as(Double.self) { Text("\(Int(f))°").font(.system(size: 11 * scale)).monospacedDigit() }
+                }
+            }
+            // Each target's temperature, in its colour, on the scale itself.
+            AxisMarks(position: .leading, values: targets.map { y($0.f) }) { v in
+                AxisValueLabel {
+                    if v.index < targets.count {
+                        let t = targets[v.index]
+                        Text("\(Int(y(t.f).rounded()))°").font(.system(size: 11 * scale, weight: .semibold)).monospacedDigit()
+                            .foregroundStyle(t.color)
+                    }
                 }
             }
             AxisMarks(position: .trailing, values: targets.map { y($0.f) }) { v in
@@ -247,12 +235,9 @@ struct DetailChart: View {
                     if v.index < targets.count {
                         // Dunk sits just above its line and the reminder just below, so close targets don't collide.
                         let t = targets[v.index]
-                        HStack(alignment: .firstTextBaseline, spacing: 4 * scale) {
-                            Text(t.label).font(.system(size: 9 * scale, weight: .bold)).tracking(0.4)
-                            Text("\(Int(y(t.f).rounded()))°").font(.system(size: 11.5 * scale, weight: .semibold)).monospacedDigit()
-                        }
-                        .foregroundStyle(t.color)
-                        .offset(y: t.label == "DUNK" ? -7 * scale : (t.label == "REMINDER" ? 7 * scale : 0))
+                        Text(t.label).font(.system(size: 9.5 * scale, weight: .bold)).tracking(0.4)
+                            .foregroundStyle(t.color)
+                            .textCase(t.label == "DAB" ? nil : .lowercase)  // DAB keeps its capitals
                     }
                 }
             }
@@ -267,8 +252,15 @@ struct DetailChart: View {
                             case .active(let p):
                                 let x = p.x - plot.minX
                                 if x >= 0, x <= plot.width, let t: Double = proxy.value(atX: x) { hover.t = max(0, t) } else { hover.t = nil }
+                                var near = false
+                                if let nt = d.nowT, let nf = d.nowF ?? d.lostF,
+                                   let mx = proxy.position(forX: nt), let my = proxy.position(forY: y(nf)) {
+                                    near = hypot(p.x - plot.minX - mx, p.y - plot.minY - my) <= 70 * scale
+                                }
+                                if hover.nearNow != near { hover.nearNow = near }
                             case .ended:
                                 hover.t = nil
+                                if hover.nearNow { hover.nearNow = false }
                             }
                         }
                     if let t = hover.t, let x = proxy.position(forX: t) {
@@ -299,11 +291,20 @@ struct DetailChart: View {
         }
     }
 
-    /// The dashed target lines, labelled in the right-hand margin where the data never goes.
+    /// The dashed target lines: named in the right-hand margin, their temperatures coloured on the scale.
     private var targets: [(label: String, f: Double, color: Color)] {
         var t = [("DAB", d.dabF, AppModel.Zone.ready.color), ("DUNK", d.dunkF, AppModel.Zone.dunk.color)]
         if let r = d.reminderF { t.append(("REMINDER", r, AppModel.Zone.dunk.color.opacity(0.65))) }
+        // The GO's floor, when the graph reaches down to it.
+        if y(AlertEngine.lowThresholdF) >= yDomain.lowerBound { t.append(("LOW", AlertEngine.lowThresholdF, Color.orange.opacity(0.8))) }
         return t
+    }
+
+    private func scaleValues(_ domain: ClosedRange<Double>) -> [Double] {
+        let marked = targets.map { y($0.f) }
+        return stride(from: domain.lowerBound, through: domain.upperBound, by: yStride).filter { v in
+            !marked.contains { abs($0 - v) < yStride * 0.3 }
+        }
     }
 
     @ChartContentBuilder private var ghostMarks: some ChartContent {
@@ -380,8 +381,9 @@ struct DetailChart: View {
                 .symbol {
                     Circle().fill(color(f))
                         .overlay(Circle().strokeBorder(Color.white, lineWidth: 2))
-                        .frame(width: 14 * scale, height: 14 * scale)
-                        .shadow(color: color(f), radius: 8)
+                        .frame(width: (hover.nearNow ? 17 : 14) * scale, height: (hover.nearNow ? 17 : 14) * scale)
+                        .shadow(color: color(f), radius: hover.nearNow ? 16 : 8)
+                        .shadow(color: color(f).opacity(hover.nearNow ? 0.9 : 0), radius: 6)
                 }
         } else if let t = d.nowT, let f = d.lostF {
             // Out of view: an open marker riding the expected curve.
@@ -415,17 +417,35 @@ struct DetailChart: View {
 
     // MARK: Hover
 
-    private func hoverValues(_ t: Double) -> [(label: String, f: Double, color: Color)] {
-        var out: [(String, Double, Color)] = []
+    /// How a line is drawn, so the hover card can show a matching swatch (it doubles as the legend).
+    private enum Stroke { case live, dotted, ghost }
+
+    private func hoverValues(_ t: Double) -> [(label: String, f: Double, color: Color, stroke: Stroke)] {
+        var out: [(String, Double, Color, Stroke)] = []
         if let f = DetailModel.value(at: t, in: d.session.samples) {
-            out.append(("This dab", f, color(f)))
-        } else if let f = DetailModel.value(at: t, in: d.projection) {
-            out.append(("Projected", f, Color.white.opacity(0.75)))
+            out.append((zoneName(f), f, color(f), .live))  // named for what its colour means
+        } else if let f = DetailModel.value(at: t, in: d.projection, maxGap: .infinity) {
+            out.append(("Projected", f, Color.white.opacity(0.75), .dotted))
         }
-        if let g = d.ghost, let f = DetailModel.value(at: t, in: g.samples) {
-            out.append(("Last full cooldown", f, Color.white.opacity(0.5)))
+        if let g = d.ghost, let f = DetailModel.value(at: t, in: g.samples, maxGap: .infinity) {
+            out.append(("Last cooldown", f, Color.white.opacity(0.5), .ghost))
         }
         return out
+    }
+
+    /// A short piece of the line itself: thick and coloured, dotted, or thin and grey.
+    @ViewBuilder private func swatch(_ stroke: Stroke, _ color: Color) -> some View {
+        let w = 22 * scale
+        switch stroke {
+        case .live:
+            Capsule().fill(color).frame(width: w, height: 3.2 * scale)
+        case .dotted:
+            Path { p in p.move(to: CGPoint(x: 1, y: scale)); p.addLine(to: CGPoint(x: w - 1, y: scale)) }
+                .stroke(color, style: StrokeStyle(lineWidth: 2 * scale, lineCap: .round, dash: [3.5 * scale, 4 * scale]))
+                .frame(width: w, height: 2 * scale)
+        case .ghost:
+            Capsule().fill(color).frame(width: w, height: 2 * scale)
+        }
     }
 
     private func hoverCard(_ t: Double) -> some View {
@@ -433,8 +453,8 @@ struct DetailChart: View {
             Text(clock(t)).font(.system(size: 12 * scale, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary)
             ForEach(Array(hoverValues(t).enumerated()), id: \.offset) { _, v in
                 HStack(spacing: 8 * scale) {
-                    Circle().fill(v.color).frame(width: 7 * scale, height: 7 * scale)
-                    Text(v.label).foregroundStyle(.secondary)
+                    swatch(v.stroke, v.color)
+                    if !v.label.isEmpty { Text(v.label).foregroundStyle(.secondary) }
                     Spacer(minLength: 12 * scale)
                     Text("\(Int(y(v.f).rounded()))°\(celsius ? "C" : "F")").fontWeight(.semibold).monospacedDigit()
                 }
@@ -486,7 +506,6 @@ struct DetailSidebar: View {
         VStack(alignment: .leading, spacing: 18 * s) {
             if d.isLive { current } else { summary }
             section("Cues") { cueRows }
-            section("This dab") { statRows }
             Spacer(minLength: 0)
             footnote
         }
@@ -510,8 +529,19 @@ struct DetailSidebar: View {
                 }
             }
             HStack(spacing: 10 * s) {
-                if f != nil, !zone.label.isEmpty {
+                if let end = d.ending {
+                    // How it ended: taken off for the dunk, or left in front of the GO until LOW.
+                    let dunked = end.alert == AlertEngine.Alert.takenOff.rawValue
+                    let c = CueStyle(end.alert).color
+                    Text(dunked ? "DUNKED" : "MISSED DUNK")
+                        .textCase(nil)
+                        .font(.system(size: 12 * s, weight: .bold))
+                        .padding(.horizontal, 7 * s).padding(.vertical, 3 * s)
+                        .background(Capsule().fill(c.opacity(0.22)))
+                        .foregroundStyle(c)
+                } else if f != nil, !zone.label.isEmpty {
                     Text(model.flash.map { $0.alert == .ready ? "DAB NOW" : "DUNK NOW" } ?? zone.label.uppercased())
+                        .textCase(nil)  // the pill stays in capitals
                         .font(.system(size: 12 * s, weight: .bold))
                         .padding(.horizontal, 7 * s).padding(.vertical, 3 * s)
                         .background(Capsule().fill(zone.color.opacity(0.22)))
@@ -519,13 +549,14 @@ struct DetailSidebar: View {
                 }
                 if f == nil, d.lostF != nil {
                     Text("OUT OF VIEW?")
+                        .textCase(nil)  // the pill stays in capitals
                         .font(.system(size: 12 * s, weight: .bold))
                         .padding(.horizontal, 7 * s).padding(.vertical, 3 * s)
                         .background(Capsule().fill(Color.white.opacity(0.14)))
                         .foregroundStyle(.secondary)
                     Text("estimating").font(.system(size: 14 * s)).foregroundStyle(.secondary)
                 }
-                if let r = d.rate, f != nil {
+                if let r = d.rate, f != nil, d.ending == nil {
                     Text(rateText(r)).font(.system(size: 14 * s)).foregroundStyle(.secondary).monospacedDigit()
                 }
             }
@@ -587,29 +618,8 @@ struct DetailSidebar: View {
         return "at \(clock(t))"
     }
 
-    // MARK: Stats
-
-    @ViewBuilder private var statRows: some View {
-        let a = d.averages
-        stat("Peak", d.peak.map { model.prefs.format(f: $0.f) } ?? "—", avg: a.peak.map { model.prefs.format(f: $0) })
-        stat("Peak → dab temp", d.peakToDab.map(clock) ?? "—", avg: a.peakToDab.map(clock))
-        if let pace = d.paceVsGhost {
-            let n = Int(abs(pace).rounded())
-            stat("Pace vs last time", n < 2 ? "even" : (pace > 0 ? "\(n)s slower" : "\(n)s faster"), avg: nil)
-        }
-        let dd = d.dabToDunk
-        if let dd, dd.running {
-            // Still waiting for the dunk: what the whole wait is shaping up to be.
-            stat("Dab → dunk", d.eta(to: d.dunkF).map { "~" + clock(dd.seconds + $0) } ?? clock(dd.seconds), avg: a.dabToDunk.map(clock))
-        } else {
-            stat("Dab → dunk", dd.map { clock($0.seconds) } ?? "—", avg: a.dabToDunk.map(clock))
-        }
-    }
-
     private var footnote: some View {
-        let a = d.averages
         var lines: [String] = []
-        if a.count > 0 { lines.append("Averages from your \(a.count) other dab\(a.count == 1 ? "" : "s").") }
         if d.isLive, !d.projection.isEmpty {
             if let r = model.referenceSession {
                 lines.append("The countdown follows your cooldown from \(r.start.formatted(.dateTime.month(.abbreviated).day().hour().minute())).")
@@ -618,6 +628,7 @@ struct DetailSidebar: View {
             }
         }
         return Text(lines.joined(separator: " "))
+            .textCase(nil)  // a sentence, with its capitals
             .font(.system(size: 11 * s))
             .foregroundStyle(.tertiary)
             .fixedSize(horizontal: false, vertical: true)
@@ -650,25 +661,12 @@ struct DetailSidebar: View {
         .font(.system(size: 15 * s))
     }
 
-    private func stat(_ title: String, _ value: String, avg: String?) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8 * s) {
-            Text(title).foregroundStyle(.secondary)
-            Spacer(minLength: 8 * s)
-            Text(value).fontWeight(.semibold).monospacedDigit()
-            if let avg {
-                Text("avg \(avg)").font(.system(size: 12 * s)).foregroundStyle(.tertiary).monospacedDigit()
-                    .frame(minWidth: 70 * s, alignment: .trailing)
-            }
-        }
-        .font(.system(size: 15 * s))
-    }
-
     private func display(_ f: Double) -> Double { model.prefs.showCelsius ? Temp.c(fromF: f) : f }
 
     private func rateText(_ r: Double) -> String {
         let v = model.prefs.showCelsius ? r * 5 / 9 : r
         let unit = model.prefs.showCelsius ? "°C/s" : "°F/s"
         if abs(v) < 0.15 { return "holding steady" }
-        return String(format: v < 0 ? "cooling %.1f%@" : "heating %.1f%@", abs(v), unit)
+        return String(format: v < 0 ? "↓ %.1f%@" : "↑ %.1f%@", abs(v), unit)  // the pill already says what it's doing
     }
 }

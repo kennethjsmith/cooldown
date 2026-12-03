@@ -340,14 +340,26 @@ extension AppModel.Zone {
         }
     }
 
+    /// What the colour means, for a reading on the graph (past or present).
+    var name: String {
+        switch self {
+        case .none: return ""
+        case .tooHot: return "Very hot"
+        case .hot: return "Hot"
+        case .ready: return "Dab temp"
+        case .cooling: return "Cooling"
+        case .dunk: return "Dunk temp"
+        }
+    }
+
     var label: String {
         switch self {
         case .none: return ""
-        case .tooHot: return "Too hot"
-        case .hot: return "Cooling"
+        case .tooHot: return "Very hot"
+        case .hot: return "Hot"
         case .ready: return "Dab now"
         case .cooling: return "Cooling"
-        case .dunk: return "Dunk"
+        case .dunk: return "Dunk now"
         }
     }
 }

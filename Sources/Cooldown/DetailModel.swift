@@ -23,14 +23,6 @@ struct DetailModel {
     let dunkF: Double
     /// nil when the reminder is off or not between the dunk temp and LOW.
     let reminderF: Double?
-    let averages: Averages
-
-    struct Averages {
-        var count = 0
-        var peak: Double?
-        var peakToDab: Double?
-        var dabToDunk: Double?
-    }
 
     init(model: AppModel, session: DabSession, isLive: Bool, now: Date = Date()) {
         let prefs = model.prefs
@@ -74,22 +66,6 @@ struct DetailModel {
         }
 
         ghost = model.history.sessions.first { $0 != session && model.isSmoothCooldown($0) }
-
-        var a = Averages()
-        // Real dabs only: heated clearly past the dab temp (the engine's own test for a fresh cycle).
-        let saved = model.history.sessions.filter { $0 != session && ($0.peak?.f ?? 0) >= Double($0.dabTargetF) + 25 }
-        a.count = saved.count
-        if !saved.isEmpty { a.peak = saved.compactMap { $0.peak?.f }.reduce(0, +) / Double(saved.count) }
-        let smooth = saved.filter { model.isSmoothCooldown($0) }
-        let toDab = smooth.compactMap { $0.secondsFromPeak(to: Double($0.dabTargetF)) }
-        if !toDab.isEmpty { a.peakToDab = toDab.reduce(0, +) / Double(toDab.count) }
-        let dabToDunk: [Double] = smooth.compactMap { s in
-            if let d = s.readyToDunk { return d }
-            guard let a = s.secondsFromPeak(to: Double(s.dabTargetF)), let b = s.secondsFromPeak(to: Double(s.dunkTargetF)) else { return nil }
-            return b - a
-        }
-        if !dabToDunk.isEmpty { a.dabToDunk = dabToDunk.reduce(0, +) / Double(dabToDunk.count) }
-        averages = a
     }
 
     // MARK: Derived values
@@ -100,28 +76,6 @@ struct DetailModel {
 
     var peak: Sample? { session.peak }
 
-    /// Seconds from the peak to the dab cue (or to the first reading at the dab temp).
-    var peakToDab: Double? {
-        guard let p = peak else { return nil }
-        if let c = cue(.ready) { return c.t - p.t }
-        return session.secondsFromPeak(to: dabF)
-    }
-
-    /// Dab cue to dunk cue; while live and in between, the time so far.
-    var dabToDunk: (seconds: Double, running: Bool)? {
-        guard let ready = cue(.ready) else { return nil }
-        if let dunk = cue(.dunk) { return (dunk.t - ready.t, false) }
-        if isLive, let now = nowT, ending == nil { return (now - ready.t, true) }
-        return nil
-    }
-
-    /// How much later (+) or sooner (−) than the comparison cooldown this one reached the current reading.
-    var paceVsGhost: Double? {
-        guard isLive, let now = nowT, let f = nowF, ending == nil, let g = ghost, let gp = g.peak,
-              f < gp.f, let hit = g.samples.first(where: { $0.t >= gp.t && $0.f <= f }) else { return nil }
-        return now - hit.t
-    }
-
     /// Seconds from now until the projection reaches `f` (nil if it doesn't, or it's already there).
     func eta(to f: Double) -> Double? {
         guard let now = nowT, let current = nowF ?? lostF, current > f,
@@ -130,12 +84,12 @@ struct DetailModel {
     }
 
     /// Reading at `t` seconds, interpolated between samples.
-    static func value(at t: Double, in samples: [Sample]) -> Double? {
+    static func value(at t: Double, in samples: [Sample], maxGap: Double = 5) -> Double? {
         guard let first = samples.first, let last = samples.last, t >= first.t, t <= last.t else { return nil }
         guard let i = samples.firstIndex(where: { $0.t >= t }) else { return nil }
         if i == 0 { return samples[0].f }
         let a = samples[i - 1], b = samples[i]
-        if b.t - a.t > 5 { return nil }  // a gap: the GO wasn't reading
+        if b.t - a.t > maxGap { return nil }  // a gap: the GO wasn't reading
         return a.f + (b.f - a.f) * (t - a.t) / max(0.001, b.t - a.t)
     }
 

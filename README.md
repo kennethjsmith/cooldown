@@ -22,7 +22,7 @@ little screen.
   announcing, then come back on, so the two never play over each other and the GO beeps normally on its own.
 - **Detail view.** Click the widget and it opens into a big live graph: numbered axes, where each cue fired,
   a dotted line for where the temperature is heading, your last full cooldown behind it for comparison, and
-  the numbers alongside (cooling rate, countdowns, peak, dab-to-dunk time against your average). Hover to read
+  the current reading, cooling rate and countdowns alongside. Hover to read
   any point, use ← → to look back through earlier dabs, and go full screen to read it from across the room.
 - **History** of every cooldown: the curve, the peak and the time from dab to dunk.
 - **All of it stays on your Mac.** No account, no analytics; the only network use is the optional meme pack.
@@ -32,7 +32,7 @@ little screen.
 </p>
 
 <p align="center">
-  <img src="docs/images/detail.png" width="760" alt="The detail view: a large cooldown graph with the dab cue marked, a projected path to the dunk temperature, the previous cooldown for comparison, and the current reading, cues and averages alongside">
+  <img src="docs/images/detail.png" width="760" alt="The detail view: a large cooldown graph with the dab cue marked, a projected path to the dunk temperature, the previous cooldown for comparison, and the current reading and cues alongside">
 </p>
 
 ## Requirements

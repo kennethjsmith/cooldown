@@ -197,8 +197,10 @@ final class AudioOutputs: ObservableObject {
         return dev
     }
 
-    /// The output is muted or at zero volume (where the device reports either; HDMI to a TV usually doesn't).
+    /// The output is muted or at zero volume (where the device reports either; HDMI to a TV usually doesn't),
+    /// or it is a wireless headset that is switched off.
     static func isSilent(_ uid: String?) -> Bool {
+        if HeadsetLink.shared.isOff(outputNamed: shared.name(of: uid ?? shared.defaultUID)) { return true }
         guard let dev = uid.flatMap(deviceID(forUID:)) ?? defaultDeviceID() else { return false }
         var mute = address(kAudioDevicePropertyMute, scope: kAudioObjectPropertyScopeOutput)
         var m: UInt32 = 0
@@ -278,7 +280,8 @@ final class Chime {
             let (ok, seconds) = start(id, fallback: SoundCatalog.defaultSound(for: alert),
                                       on: uid, volume: prefs.volume, repeats: repeats)
             longest = max(longest, seconds)
-            lines.append("\(AudioOutputs.shared.name(of: uid)) \(ok ? "ok" : "FAILED")")
+            let name = AudioOutputs.shared.name(of: uid)
+            lines.append("\(name) \(ok ? "ok" : "FAILED")" + (AudioOutputs.isSilent(uid) ? " (muted or headset off)" : ""))
         }
         if prefs.speak, alert == .ready || alert == .dunk || alert == .reminder {
             let phrase = alert == .ready ? "Ready to dab" : "Dunk it"

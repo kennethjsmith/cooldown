@@ -81,6 +81,9 @@ final class AppModel: ObservableObject {
                 self?.gaveUpQuieting = false
             }
         }.store(in: &bag)
+        // A headset switched off can't be heard, which changes whether the GO should beep.
+        HeadsetLink.shared.onChange = { [weak self] in self?.reconcileDevice() }
+        HeadsetLink.shared.start()
         // A dab starting or finishing changes whether the GO should beep.
         engine.$cycleActive.removeDuplicates().dropFirst().sink { [weak self] active in
             Log.write("dab \(active ? "started" : "over")")
@@ -191,7 +194,8 @@ final class AppModel: ObservableObject {
         return n
     }
 
-    /// Whether the Mac will be heard announcing this dab: an alert sound is on and an alert output isn't muted.
+    /// Whether the Mac will be heard announcing this dab: an alert sound is on and an alert output isn't muted
+    /// (or a headset that's switched off).
     var macAlertsAudible: Bool {
         (prefs.readyAlert || prefs.dunkAlert)
             && AudioOutputs.shared.resolve(prefs.alertOutputs).contains { !AudioOutputs.isSilent($0) }

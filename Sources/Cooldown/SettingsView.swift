@@ -61,7 +61,7 @@ struct AlertsTab: View {
                 Text("The GO's own lights and beeps follow its active preset and its Dunk preset. With this on, changing a target here updates the GO too, and AP is selected whenever it connects (its right button only cycles Low / Medium / High).")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Silence the GO's beeps while this Mac is announcing a dab", isOn: $model.prefs.quietGoDuringDab)
-                Text("So the GO and the Mac don't play over each other. They're switched back on as soon as the dab is over (quartz taken off, cooled to LOW, or no readings for 90 s) and when Cooldown quits, so the GO beeps normally on its own. Skipped if the Mac's alerts are off or its sound is muted.")
+                Text("So the GO and the Mac don't play over each other. They're switched back on as soon as the dab is over (quartz taken off, cooled to LOW, or no readings for 90 s) and when Cooldown quits, so the GO beeps normally on its own. Skipped if the Mac's alerts are off, its sound is muted, or the headset the alerts play on is switched off (Arctis Nova Elite).")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Sounds on this Mac") {

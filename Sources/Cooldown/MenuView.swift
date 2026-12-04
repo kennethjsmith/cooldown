@@ -49,7 +49,7 @@ struct MenuView: View {
                 }
                 chimeGroup("After the dunk").padding(.top, 5)
                 GridRow {
-                    Toggle("Taken off in time", isOn: $model.prefs.takenOffAlert)
+                    Toggle("Quartz removed", isOn: $model.prefs.takenOffAlert)
                     Toggle("Left too long", isOn: $model.prefs.lowAlert)
                 }
                 chimeGroup("Thermometer aim").padding(.top, 5)

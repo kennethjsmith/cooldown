@@ -71,7 +71,7 @@ pairing mode again. The GO switches itself off after five minutes without a butt
 | Ready | The quartz cools to your dab temperature (550 °F by default) |
 | Dunk | It reaches your dunk temperature (250 °F) |
 | Reminder | It's still in front of the GO at the reminder temperature (230 °F) |
-| Taken off in time | You took the quartz away after the dunk cue: the reading jumps straight to LOW |
+| Quartz removed | You took the quartz away after the dunk cue: the reading jumps straight to LOW |
 | Left too long | It cooled in place all the way to the GO's floor of about 203 °F, where it shows LOW |
 | Moved out of view | Before the dunk cue, the reading fell faster than quartz can cool (or went to LOW while still hot): the GO lost sight of it. The other cues wait, the graph carries on as a dotted estimate with a `?`, and everything picks back up when the quartz is in view again |
 | Back in view | The GO can see the quartz again after a "moved out of view" cue: a short confirmation, unless a cooling cue is due at that same moment |

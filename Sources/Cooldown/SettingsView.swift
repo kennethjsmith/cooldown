@@ -73,7 +73,7 @@ struct AlertsTab: View {
                             ? "still in front of the GO at \(model.prefs.format(f: Double(model.prefs.reminderTargetF)))"
                             : "set the reminder temp below the dunk temp",
                          enabled: $model.prefs.reminderAlert, sound: $model.prefs.reminderSound)
-                SoundRow(title: "Taken off in time", detail: "quartz moved away after the dunk alert, before LOW",
+                SoundRow(title: "Quartz removed", detail: "moved away after the dunk alert, before LOW",
                          enabled: $model.prefs.takenOffAlert, sound: $model.prefs.takenOffSound)
                 SoundRow(title: "Left too long", detail: "cooled all the way to LOW (about 203°F) in front of the GO",
                          enabled: $model.prefs.lowAlert, sound: $model.prefs.lowSound)

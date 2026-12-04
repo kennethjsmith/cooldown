@@ -505,7 +505,7 @@ struct CueStyle {
         case .ready: (label, color, below) = ("Dab", AppModel.Zone.ready.color, false)
         case .dunk: (label, color, below) = ("Dunk", AppModel.Zone.dunk.color, false)
         case .reminder: (label, color, below) = ("Reminder", AppModel.Zone.dunk.color, true)
-        case .takenOff: (label, color, below) = ("Taken off", Color(red: 0.55, green: 0.95, blue: 0.6), true)
+        case .takenOff: (label, color, below) = ("Removed", Color(red: 0.55, green: 0.95, blue: 0.6), true)
         case .cooledToLow: (label, color, below) = ("LOW", Color.orange, true)
         case .movedAway: (label, color, below) = ("?", Color(white: 0.8), false)
         case .backInView: (label, color, below) = ("Back", Color(white: 0.8), false)

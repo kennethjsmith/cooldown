@@ -448,7 +448,8 @@ struct DetailChart: View {
             out.append(("Projected", f, Color.white.opacity(0.75), .dotted))
         }
         if let g = d.ghost, let f = DetailModel.value(at: t, in: g.samples, maxGap: .infinity) {
-            out.append(("Last cooldown", f, Color.white.opacity(0.5), .ghost))
+            // The grey line is the latest smooth cooldown besides this one: the dab before it, unless this is an older dab.
+            out.append((g.start < d.session.start ? "Previous dab" : "Latest dab", f, Color.white.opacity(0.5), .ghost))
         }
         return out
     }
@@ -526,7 +527,11 @@ struct DetailSidebar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18 * s) {
             if d.isLive { current } else { summary }
-            section("Cues") { cueRows }
+            // The sounds that play when the temps you set are reached, apart from what you did to end the dab.
+            section("Audio cues") { cueRows }
+            if d.ending != nil || (!d.isLive && !d.session.samples.isEmpty) {
+                section("How it ended") { endingRow }
+            }
             Spacer(minLength: 0)
             footnote
         }
@@ -609,13 +614,17 @@ struct DetailSidebar: View {
         if let r = d.reminderF, d.cue(.reminder) != nil || (d.isLive && d.cue(.dunk) != nil && d.ending == nil) {
             cueRow(.reminder, target: r, title: "Reminder")
         }
+    }
+
+    /// What Cooldown saw you do: take the quartz off, or leave it in front of the GO until LOW.
+    @ViewBuilder private var endingRow: some View {
         if let end = d.ending {
             let style = CueStyle(end.alert)
             row(color: style.color, done: true,
-                title: end.alert == AlertEngine.Alert.takenOff.rawValue ? "Taken off at \(model.prefs.format(f: end.f))" : "Cooled to LOW",
+                title: end.alert == AlertEngine.Alert.takenOff.rawValue ? "Quartz removed at \(model.prefs.format(f: end.f))" : "Left to cool to LOW",
                 value: when(end.t))
         } else if !d.isLive, let last = d.session.samples.last {
-            row(color: .gray, done: false, title: "Last reading \(model.prefs.format(f: last.f))", value: clock(last.t))
+            row(color: .gray, done: false, title: "Readings stopped at \(model.prefs.format(f: last.f))", value: clock(last.t))
         }
     }
 

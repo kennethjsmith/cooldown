@@ -375,18 +375,22 @@ struct DetailChart: View {
     @ChartContentBuilder private var cueMarks: some ChartContent {
         ForEach(Array(d.cues.enumerated()), id: \.offset) { _, c in
             let style = CueStyle(c.alert)
+            // Two labels that hang below their dots (the reminder, then taken off) land on top of each other
+            // when the cues are close together: the earlier one goes above its dot instead.
+            let crowded = style.below && d.cues.contains { $0.t > c.t && $0.t - c.t < xMax * 0.16 && CueStyle($0.alert).below }
             PointMark(x: .value("t", c.t), y: .value("°", y(c.f)))
                 .symbol {
                     Circle().fill(style.color)
                         .overlay(Circle().strokeBorder(Color.black.opacity(0.6), lineWidth: 2))
                         .frame(width: 13 * scale, height: 13 * scale)
                 }
-                .annotation(position: style.below ? .bottom : .topTrailing, spacing: 4,
+                .annotation(position: crowded ? .top : (style.below ? .bottom : .topTrailing), spacing: 4,
                             overflowResolution: .init(x: .fit(to: .plot), y: .fit(to: .plot))) {
                     Text(style.label)
                         .font(.system(size: 11 * scale, weight: .bold))
                         .padding(.horizontal, 6 * scale).padding(.vertical, 2 * scale)
                         .background(Capsule().fill(style.color.opacity(0.25)))
+                        .background(Capsule().fill(Color.black.opacity(0.55)))  // so the line behind doesn't show through
                         .foregroundStyle(style.color)
                 }
         }

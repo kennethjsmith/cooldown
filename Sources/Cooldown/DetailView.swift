@@ -527,8 +527,8 @@ struct DetailSidebar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18 * s) {
             if d.isLive { current } else { summary }
-            // The sounds that play when the temps you set are reached, apart from what you did to end the dab.
-            section("Audio cues") { cueRows }
+            // The temps you set and when each was reached (each with its cue), apart from what you did to end the dab.
+            section("Targets") { cueRows }
             if d.ending != nil || (!d.isLive && !d.session.samples.isEmpty) {
                 section("How it ended") { endingRow }
             }

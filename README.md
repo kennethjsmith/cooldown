@@ -32,7 +32,7 @@ little screen.
 </p>
 
 <p align="center">
-  <img src="docs/images/detail.png" width="760" alt="The detail view: a large cooldown graph with the dab cue marked, a projected path to the dunk temperature, the previous cooldown for comparison, and the current reading and cues alongside">
+  <img src="docs/images/detail.png" width="760" alt="The detail view: a large cooldown graph with the dab cue marked, a projected path to the dunk temperature, the previous dab for comparison, and the current reading and targets alongside">
 </p>
 
 ## Requirements
